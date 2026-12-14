@@ -1,0 +1,13 @@
+bin/
+obj/
+publish/
+.vs/
+*.user
+*.suo
+*.pdb
+*.exe
+Native Trial/build/
+Native Trial/VisualTrialPublish/
+Native Trial/*.obj
+Native Trial/*.res
+Native Trial/*.log

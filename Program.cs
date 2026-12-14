@@ -1,0 +1,221 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Win32.SafeHandles;
+using System.Runtime.InteropServices;
+
+namespace NiasWorkshop;
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main()
+    {
+        ApplicationConfiguration.Initialize();
+        Application.Run(new MainForm());
+    }
+}
+
+public sealed class InventoryData
+{
+    public List<Spool> Spools { get; set; } = [];
+    public List<NozzleStock> Nozzles { get; set; } = [];
+    public List<ShoppingItem> ShoppingList { get; set; } = [];
+}
+
+public sealed class ShoppingItem
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string Category { get; set; } = "Filament";
+    public string Brand { get; set; } = "";
+    public string Type { get; set; } = "";
+    public string Color { get; set; } = "";
+    public string Diameter { get; set; } = "";
+    public string Material { get; set; } = "";
+    public int SpoolWeightGrams { get; set; } = 1000;
+    public int Quantity { get; set; } = 1;
+    public string Unit { get; set; } = "pcs";
+    public string Notes { get; set; } = "";
+}
+
+public sealed class Spool
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Brand { get; set; } = "";
+    public string Type { get; set; } = "";
+    public string Color { get; set; } = "";
+    public string Diameter { get; set; } = "1.75 mm";
+    public int SpoolWeightGrams { get; set; } = 1000;
+    public int Quantity { get; set; } = 1;
+    public int RemainingGrams { get; set; } = 1000;
+    public string Notes { get; set; } = "";
+}
+
+public sealed class NozzleStock
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string PrinterBrand { get; set; } = "";
+    public string System { get; set; } = "";
+    public string Diameter { get; set; } = "0.4 mm";
+    public string Material { get; set; } = "Brass";
+    public int Quantity { get; set; } = 1;
+    public string Notes { get; set; } = "";
+}
+
+// Windows alternate data stream: one visible EXE, with inventory attached to it.
+// ADS requires NTFS and may be stripped by non-NTFS copy/archive/cloud workflows.
+internal static class EmbeddedStore
+{
+    private const string StreamA = ":NiasInventoryA";
+    private const string StreamB = ":NiasInventoryB";
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static string Executable => Environment.ProcessPath ?? Application.ExecutablePath;
+
+    public static InventoryData Load()
+    {
+        var candidates = new[] { Read(StreamA), Read(StreamB) }.Where(x => x is not null).OrderByDescending(x => x!.Generation).ToList();
+        return candidates.FirstOrDefault()?.Data ?? new();
+    }
+
+    public static void Save(InventoryData data)
+    {
+        var a = Read(StreamA);
+        var b = Read(StreamB);
+        var generation = Math.Max(a?.Generation ?? 0, b?.Generation ?? 0) + 1;
+        // Write the older/invalid slot, so an interrupted write leaves the newest slot intact.
+        var target = a is null ? StreamA : b is null ? StreamB : a.Generation <= b.Generation ? StreamA : StreamB;
+        using var handle = OpenStream(Executable + target, write: true);
+        using var stream = new FileStream(handle, FileAccess.Write);
+        JsonSerializer.Serialize(stream, new StoredInventory { Generation = generation, Data = data }, JsonOptions);
+        stream.Flush(flushToDisk: true);
+    }
+
+    private static StoredInventory? Read(string name)
+    {
+        try
+        {
+            using var handle = OpenStream(Executable + name, write: false);
+            using var stream = new FileStream(handle, FileAccess.Read);
+            return JsonSerializer.Deserialize<StoredInventory>(stream);
+        }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+        catch (IOException) { return null; }
+        catch (JsonException) { return null; }
+    }
+
+    private static SafeFileHandle OpenStream(string path, bool write)
+    {
+        var handle = CreateFileW(path, write ? 0x40000000u : 0x80000000u, 0x00000001u | 0x00000002u | 0x00000004u,
+            IntPtr.Zero, write ? 2u : 3u, 0x00000080u, IntPtr.Zero); // CREATE_ALWAYS / OPEN_EXISTING
+        if (handle.IsInvalid)
+            throw new IOException($"Could not open EXE data stream (Win32 error {Marshal.GetLastWin32Error()}).");
+        return handle;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
+    private static extern SafeFileHandle CreateFileW(string fileName, uint desiredAccess, uint shareMode,
+        IntPtr securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+    private sealed class StoredInventory
+    {
+        public long Generation { get; set; }
+        public InventoryData Data { get; set; } = new();
+    }
+}
+
+internal static class ReferenceCatalog
+{
+    public static readonly string[] FilamentBrands =
+    [
+        "3D-Fuel", "3DXTECH", "Anycubic", "Atomic", "AzureFilm", "Bambu Lab", "Creality",
+        "Elegoo", "eSUN", "Fiberlogy", "Flashforge", "FormFutura", "Hatchbox", "Inland",
+        "MatterHackers", "NinjaTek", "Overture", "Polymaker", "Prusament", "Raise3D",
+        "Spectrum", "SUNLU", "colorFabb", "Other"
+    ];
+
+    public static readonly string[] FilamentTypes =
+    [
+        "PLA", "PLA+", "PLA High Speed", "PLA Matte", "PLA Silk", "PLA Tough", "PLA-CF",
+        "PLA-GF", "PLA Wood", "PLA Marble", "PLA Glow", "PLA Metal-filled", "PLA Lightweight",
+        "PETG", "PETG-CF", "PETG-GF", "PETG-ESD", "PCTG", "PET", "PET-CF", "ABS", "ABS+",
+        "ABS-CF", "ABS-GF", "ASA", "ASA-CF", "ASA-GF", "TPU", "TPE", "TPC", "PEBA",
+        "PA6 / Nylon", "PA11", "PA12", "PA-CF", "PA-GF", "PAHT-CF", "PC", "PC-ABS",
+        "PP", "PVA", "BVOH", "HIPS", "PVB", "CPE", "PPS", "PPS-CF", "PEEK", "PEKK",
+        "PEI / ULTEM", "PVDF", "Support material", "Other"
+    ];
+
+    private static readonly string[] BambuTypes =
+    [
+        "PLA Basic", "PLA Matte", "PLA Lite", "PLA Pure", "PLA Tough+", "PLA Silk+",
+        "PLA Silk Dual Color", "PLA Metal", "PLA Sparkle", "PLA Galaxy", "PLA Wood",
+        "PLA Marble", "PLA Translucent", "PLA Glow", "PLA Aero", "PLA Basic Gradient",
+        "PLA-CF", "PETG Basic", "PETG HF", "PETG Matte", "PETG Translucent", "PETG-CF",
+        "ABS", "ABS-GF", "ASA", "ASA-CF", "PC", "PC-FR", "TPU 95A HF", "TPU 90A",
+        "TPU 85A", "PA6-CF", "PA6-GF", "PAHT-CF", "PPA-CF", "PPS-CF", "PVA",
+        "Support for PLA", "Support for PLA/PETG", "Support for ABS", "Other"
+    ];
+
+    private static readonly string[] CommonColors =
+    [
+        "Black", "White", "Gray", "Silver", "Red", "Orange", "Yellow", "Green", "Blue",
+        "Navy", "Purple", "Pink", "Brown", "Beige", "Clear", "Natural", "Gold", "Copper",
+        "Rainbow", "Other / custom"
+    ];
+
+    private static readonly string[] BambuColors =
+    [
+        "Jade White", "Beige", "Light Gray", "Silver", "Gray", "Dark Gray", "Black",
+        "Magenta", "Pink", "Hot Pink", "Orange", "Pumpkin Orange", "Gold",
+        "Sunflower Yellow", "Yellow", "Bronze", "Bright Green", "Bambu Green",
+        "Mistletoe Green", "Turquoise", "Cyan", "Blue", "Cobalt Blue", "Blue Grey",
+        "Purple", "Indigo Purple", "Cocoa Brown", "Brown", "Maroon Red", "Red",
+        "Baby Blue", "Avocado Green", "Lime", "Other / custom"
+    ];
+
+    private static readonly string[] SunluColors =
+    [
+        "Grey", "White", "Black", "Red", "Yellow", "Green", "Cyan", "Beige", "Ceramic",
+        "Bone White", "Oak", "Vivid Yellow", "Coffee Brown", "Magenta", "Roasted Chestnut",
+        "Olive Green", "Sunny Orange", "Midnight", "Klein Blue", "Lavender Purple", "Other / custom"
+    ];
+
+    private static readonly string[] EsunColors =
+    [
+        "Almond Yellow", "Apricot", "Aqua", "Baby Blue", "Baby Pink", "Beige", "Black",
+        "Blue", "Bone White", "Brown", "Cold White", "Coral Orange", "Cyan", "Dark Blue",
+        "Fire Engine Red", "Gold", "Grass Green", "Green", "Grey", "Haze Blue",
+        "Holly Green", "Jade Green", "Light Beige", "Light Blue", "Light Brown",
+        "Light Khaki", "Lilac", "Magenta", "Matcha Green", "Milky White", "Mint Green",
+        "Mustard Green", "Olive Green", "Orange", "Peach Pink", "Peak Green", "Pine Green",
+        "Pink", "Purple", "Red", "RGB Blue", "RGB Green", "RGB Red", "Silver",
+        "Soft Blue", "Soft Pink", "Space Blue", "Very Peri", "White", "Yellow", "Other / custom"
+    ];
+
+    public static string[] TypesForBrand(string brand) =>
+        brand.Equals("Bambu Lab", StringComparison.OrdinalIgnoreCase) ? BambuTypes : FilamentTypes;
+
+    public static string DefaultTypeForBrand(string brand) =>
+        brand.Equals("Bambu Lab", StringComparison.OrdinalIgnoreCase) ? "PLA Basic" : "PLA";
+
+    public static string[] ColorsForBrand(string brand) => brand.ToLowerInvariant() switch
+    {
+        "bambu lab" => BambuColors,
+        "sunlu" => SunluColors,
+        "esun" => EsunColors,
+        "polymaker" => ["Black", "White", "Gray", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Teal", "Brown", "Army Beige", "Army Green", "Other / custom"],
+        _ => CommonColors
+    };
+
+    public static readonly string[] NozzleSystems =
+    [
+        "MK8", "MK10", "E3D V6", "Volcano", "E3D Revo", "Prusa Nextruder",
+        "Bambu Lab X1/P1", "Bambu Lab A1", "Bambu Lab H2/P2/X2", "Bambu Lab H3/P3",
+        "Creality Unicorn", "Creality K1", "Other / custom"
+    ];
+
+    public static readonly string[] NozzleDiameters =
+        ["0.15 mm", "0.2 mm", "0.25 mm", "0.3 mm", "0.4 mm", "0.5 mm", "0.6 mm", "0.8 mm", "1.0 mm", "1.2 mm", "1.4 mm"];
+    public static readonly string[] NozzleMaterials =
+        ["Brass", "Plated copper", "Stainless steel", "Hardened steel", "Tungsten carbide", "Ruby / abrasive tip", "Other"];
+}
