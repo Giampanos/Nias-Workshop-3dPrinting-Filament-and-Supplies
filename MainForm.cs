@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Text;
 
 namespace NiasWorkshop;
 
@@ -24,6 +25,13 @@ public sealed class MainForm : Form
     private readonly Color text = Color.FromArgb(246, 246, 247);
     private readonly Color muted = Color.FromArgb(157, 157, 163);
     private readonly Color green = Color.FromArgb(247, 247, 248);
+    private readonly Font fontEyebrow = new("Segoe UI", 7.5f, FontStyle.Bold);
+    private readonly Font fontRowTitle = new("Segoe UI", 9, FontStyle.Bold);
+    private readonly Font fontRowDetail = new("Segoe UI", 8.5f);
+    private readonly Font fontRowQuantity = new("Segoe UI", 9);
+    private readonly Font fontRowButton = new("Segoe UI", 8);
+    private readonly Font fontSection = new("Segoe UI", 9, FontStyle.Bold);
+    private readonly Font fontEmpty = new("Segoe UI", 9);
 
     public MainForm()
     {
@@ -118,10 +126,16 @@ public sealed class MainForm : Form
         nozzlePage.Controls.Add(nozzleCards);
         nozzlePage.Controls.Add(nozzleToolbar);
 
+        var overviewToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(16, 10, 8, 4), BackColor = ink };
+        overviewToolbar.Controls.Add(MakeButton("Export list", (_, _) => ExportOverviewList()));
         overviewPage.Controls.Add(overviewList);
+        overviewPage.Controls.Add(overviewToolbar);
 
         var shoppingToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(16, 10, 8, 4), BackColor = ink };
         shoppingToolbar.Controls.Add(MakeButton("＋  Add shopping item", (_, _) => AddShoppingItem()));
+        var clearShoppingButton = MakeSecondaryButton("Clear all", (_, _) => ClearShoppingList());
+        clearShoppingButton.ForeColor = Color.FromArgb(235, 146, 146);
+        shoppingToolbar.Controls.Add(clearShoppingButton);
         shoppingPage.Controls.Add(shoppingCards);
         shoppingPage.Controls.Add(shoppingToolbar);
 
@@ -259,93 +273,111 @@ public sealed class MainForm : Form
         PopulateFilamentCards(filamentCards);
         PopulateNozzleCards(nozzleCards);
         PopulateOverviewList();
-        shoppingCards.Controls.Clear();
-        var shoppingItems = data.ShoppingList.OrderBy(s => s.Name).ToList();
-        shoppingCards.Controls.Add(SectionHeading("SHOPPING LIST"));
-        if (shoppingItems.Count == 0)
-            shoppingCards.Controls.Add(OverviewEmptyRow("Your shopping list is empty"));
-        foreach (var item in shoppingItems)
-            shoppingCards.Controls.Add(MakeOverviewRow(item.Category.ToUpperInvariant(), item.Name,
-                $"{item.Unit} needed{(string.IsNullOrWhiteSpace(item.Notes) ? "" : "  ·  " + item.Notes)}",
-                item.Quantity, quantity => UpdateShoppingQuantity(item, quantity),
-                () => EditShoppingItem(item), () => DeleteShoppingItem(item), $"shopping:{item.Id}"));
-        AddListBottomSpacer(shoppingCards);
+        PopulateShoppingCards();
     }
 
     private void PopulateFilamentCards(FlowLayoutPanel cards)
     {
-        cards.Controls.Clear();
         var items = data.Spools.Where(s => s.Quantity > 0).OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList();
-        cards.Controls.Add(SectionHeading("FILAMENT"));
-        if (items.Count == 0) cards.Controls.Add(OverviewEmptyRow("No filament in inventory"));
+        var rows = new List<Control> { SectionHeading("FILAMENT") };
+        if (items.Count == 0) rows.Add(OverviewEmptyRow("No filament in inventory"));
         foreach (var spool in items)
-            cards.Controls.Add(MakeOverviewRow("FILAMENT",
+            rows.Add(MakeOverviewRow("FILAMENT",
                 $"{spool.Brand}  ·  {spool.Type}  ·  {spool.Color}",
                 $"{spool.SpoolWeightGrams:N0} g spool  ·  {spool.Diameter}",
                 spool.Quantity, quantity => UpdateSpoolQuantity(spool, quantity),
                 () => EditSpool(spool), () => DeleteSpool(spool), $"spool:{spool.Id}"));
-        AddListBottomSpacer(cards);
+        ReplaceListRows(cards, rows);
     }
 
     private void PopulateNozzleCards(FlowLayoutPanel cards)
     {
-        cards.Controls.Clear();
         var items = data.Nozzles.Where(n => n.Quantity > 0).OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter).ToList();
-        cards.Controls.Add(SectionHeading("NOZZLES"));
-        if (items.Count == 0) cards.Controls.Add(OverviewEmptyRow("No nozzles in inventory"));
+        var rows = new List<Control> { SectionHeading("NOZZLES") };
+        if (items.Count == 0) rows.Add(OverviewEmptyRow("No nozzles in inventory"));
         foreach (var nozzle in items)
-            cards.Controls.Add(MakeOverviewRow("NOZZLE",
+            rows.Add(MakeOverviewRow("NOZZLE",
                 $"{nozzle.PrinterBrand}  ·  {nozzle.System}",
                 $"{nozzle.Diameter}  ·  {nozzle.Material}",
                 nozzle.Quantity, quantity => UpdateNozzleQuantity(nozzle, quantity),
                 () => EditNozzle(nozzle), () => DeleteNozzle(nozzle), $"nozzle:{nozzle.Id}"));
-        AddListBottomSpacer(cards);
+        ReplaceListRows(cards, rows);
     }
 
     private void PopulateOverviewList()
     {
-        overviewList.SuspendLayout();
-        overviewList.Controls.Clear();
-        overviewList.Controls.Add(SectionHeading("FILAMENT"));
+        var rows = new List<Control> { SectionHeading("FILAMENT") };
         var spools = data.Spools.Where(s => s.Quantity > 0).OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList();
-        if (spools.Count == 0) overviewList.Controls.Add(OverviewEmptyRow("No filament in inventory"));
+        if (spools.Count == 0) rows.Add(OverviewEmptyRow("No filament in inventory"));
         foreach (var spool in spools)
-            overviewList.Controls.Add(MakeOverviewRow("FILAMENT",
+            rows.Add(MakeOverviewRow("FILAMENT",
                 $"{spool.Brand}  ·  {spool.Type}  ·  {spool.Color}",
                 $"{spool.SpoolWeightGrams:N0} g spool  ·  {spool.Diameter}",
                 spool.Quantity, quantity => UpdateSpoolQuantity(spool, quantity),
                 () => EditSpool(spool), () => DeleteSpool(spool), $"spool:{spool.Id}"));
 
-        overviewList.Controls.Add(SectionHeading("NOZZLES"));
+        rows.Add(SectionHeading("NOZZLES"));
         var nozzles = data.Nozzles.Where(n => n.Quantity > 0).OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter).ToList();
-        if (nozzles.Count == 0) overviewList.Controls.Add(OverviewEmptyRow("No nozzles in inventory"));
+        if (nozzles.Count == 0) rows.Add(OverviewEmptyRow("No nozzles in inventory"));
         foreach (var nozzle in nozzles)
-            overviewList.Controls.Add(MakeOverviewRow("NOZZLE",
+            rows.Add(MakeOverviewRow("NOZZLE",
                 $"{nozzle.PrinterBrand}  ·  {nozzle.System}",
                 $"{nozzle.Diameter}  ·  {nozzle.Material}",
                 nozzle.Quantity, quantity => UpdateNozzleQuantity(nozzle, quantity),
                 () => EditNozzle(nozzle), () => DeleteNozzle(nozzle), $"nozzle:{nozzle.Id}"));
-        AddListBottomSpacer(overviewList);
-        overviewList.ResumeLayout();
+        ReplaceListRows(overviewList, rows);
     }
 
-    private static void AddListBottomSpacer(FlowLayoutPanel list)
+    private void PopulateShoppingCards()
     {
-        list.Controls.Add(new Panel
+        var shoppingItems = data.ShoppingList.OrderBy(s => s.Name).ToList();
+        var rows = new List<Control> { SectionHeading("SHOPPING LIST") };
+        if (shoppingItems.Count == 0)
+            rows.Add(OverviewEmptyRow("Your shopping list is empty"));
+        foreach (var item in shoppingItems)
+            rows.Add(MakeOverviewRow(item.Category.ToUpperInvariant(), item.Name,
+                $"{item.Unit} needed{(string.IsNullOrWhiteSpace(item.Notes) ? "" : "  ·  " + item.Notes)}",
+                item.Quantity, quantity => UpdateShoppingQuantity(item, quantity),
+                () => EditShoppingItem(item), () => DeleteShoppingItem(item), $"shopping:{item.Id}"));
+        ReplaceListRows(shoppingCards, rows);
+    }
+
+    private static void ReplaceListRows(FlowLayoutPanel list, List<Control> rows)
+    {
+        list.SuspendLayout();
+        list.AutoScroll = false;
+        try
         {
-            Height = 72,
-            Width = 1,
-            BackColor = Color.Transparent,
-            Margin = Padding.Empty,
-            TabStop = false
-        });
+            // Dispose old rows so repeated refreshes do not leak window handles.
+            while (list.Controls.Count > 0)
+            {
+                var old = list.Controls[0];
+                list.Controls.RemoveAt(0);
+                old.Dispose();
+            }
+            rows.Add(new Panel
+            {
+                Height = 72,
+                Width = 1,
+                BackColor = Color.Transparent,
+                Margin = Padding.Empty,
+                TabStop = false
+            });
+            list.Controls.AddRange(rows.ToArray());
+        }
+        finally
+        {
+            list.AutoScroll = true;
+            list.ResumeLayout(true);
+        }
+        ResizeListRows(list);
     }
 
     private Label SectionHeading(string label) =>
-        new() { Text = label, ForeColor = muted, BackColor = ink, Font = new Font("Segoe UI", 9, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft, AutoSize = false, Size = new Size(Math.Max(700, overviewList.ClientSize.Width - 40), 34), Margin = new Padding(4, 8, 4, 2) };
+        new() { Text = label, ForeColor = muted, BackColor = ink, Font = fontSection, TextAlign = ContentAlignment.MiddleLeft, AutoSize = false, Size = new Size(Math.Max(700, overviewList.ClientSize.Width - 40), 34), Margin = new Padding(4, 8, 4, 2) };
 
     private Control OverviewEmptyRow(string message) =>
-        new Label { Text = message, ForeColor = muted, BackColor = ink, Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, AutoSize = false, Size = new Size(Math.Max(700, overviewList.ClientSize.Width - 40), 38), Margin = new Padding(8, 0, 4, 0) };
+        new Label { Text = message, ForeColor = muted, BackColor = ink, Font = fontEmpty, TextAlign = ContentAlignment.MiddleLeft, AutoSize = false, Size = new Size(Math.Max(700, overviewList.ClientSize.Width - 40), 38), Margin = new Padding(8, 0, 4, 0) };
 
     private Control MakeOverviewRow(string category, string title, string details, int quantity, Action<int> changeQuantity, Action edit, Action delete, string rowKey)
     {
@@ -368,7 +400,7 @@ public sealed class MainForm : Form
             Location = new Point(12, 4),
             Size = new Size(100, 52),
             ForeColor = green,
-            Font = new Font("Segoe UI", 7.5f, FontStyle.Bold),
+            Font = fontEyebrow,
             TextAlign = ContentAlignment.MiddleLeft
         };
         var titleLabel = new Label
@@ -377,7 +409,7 @@ public sealed class MainForm : Form
             Location = new Point(122, 2),
             Size = new Size(Math.Max(180, row.Width - 390), 28),
             ForeColor = text,
-            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            Font = fontRowTitle,
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true,
             UseCompatibleTextRendering = true
@@ -388,7 +420,7 @@ public sealed class MainForm : Form
             Location = new Point(122, 30),
             Size = new Size(Math.Max(160, row.Width - 390), 25),
             ForeColor = muted,
-            Font = new Font("Segoe UI", 8.5f),
+            Font = fontRowDetail,
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true,
             UseCompatibleTextRendering = true,
@@ -402,7 +434,7 @@ public sealed class MainForm : Form
             DropDownStyle = ComboBoxStyle.DropDownList,
             BackColor = panelRaised,
             ForeColor = text,
-            Font = new Font("Segoe UI", 9),
+            Font = fontRowQuantity,
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             IntegralHeight = true
         };
@@ -422,7 +454,7 @@ public sealed class MainForm : Form
             Location = new Point(row.Width - 264, 12),
             Size = new Size(40, 38),
             ForeColor = muted,
-            Font = new Font("Segoe UI", 8.5f),
+            Font = fontRowDetail,
             TextAlign = ContentAlignment.MiddleCenter,
             Anchor = AnchorStyles.Top | AnchorStyles.Right
         };
@@ -434,7 +466,7 @@ public sealed class MainForm : Form
             BackColor = panelRaised,
             ForeColor = text,
             FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 8),
+            Font = fontRowButton,
             Cursor = Cursors.Hand,
             Anchor = AnchorStyles.Top | AnchorStyles.Right
         };
@@ -448,7 +480,7 @@ public sealed class MainForm : Form
             BackColor = panelRaised,
             ForeColor = Color.FromArgb(235, 146, 146),
             FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 8),
+            Font = fontRowButton,
             Cursor = Cursors.Hand,
             Anchor = AnchorStyles.Top | AnchorStyles.Right
         };
@@ -517,6 +549,9 @@ public sealed class MainForm : Form
         var color = form.AddCombo("Color", colorOptions, existing?.Color ?? "Black");
         brand.TextChanged += (_, _) =>
         {
+            // Avoid rebuilding the type and color lists on every keystroke.
+            if (!ReferenceCatalog.FilamentBrands.Contains(brand.Text, StringComparer.OrdinalIgnoreCase) &&
+                !string.Equals(brand.Text, "Other", StringComparison.OrdinalIgnoreCase)) return;
             var availableTypes = ReferenceCatalog.TypesForBrand(brand.Text);
             var keepType = availableTypes.Contains(type.Text, StringComparer.OrdinalIgnoreCase) ? type.Text : ReferenceCatalog.DefaultTypeForBrand(brand.Text);
             type.BeginUpdate();
@@ -542,7 +577,7 @@ public sealed class MainForm : Form
         var updated = new Spool { Id = existing?.Id ?? Guid.NewGuid(), Brand = form.Value("Brand"), Type = form.Value("Filament type"), Color = form.Value("Color"), Diameter = form.Value("Filament diameter"), SpoolWeightGrams = form.Number("Spool weight (grams)"), Quantity = form.Number("Spool count"), RemainingGrams = form.Number("Remaining grams per spool"), Notes = form.Value("Notes") };
         if (existing is null) data.Spools.Add(updated);
         else data.Spools[data.Spools.FindIndex(s => s.Id == existing.Id)] = updated;
-        SaveAndRefresh();
+        SaveAndRefreshFilament();
     }
 
     private void EditSpool(Spool spool) => AddSpool(spool);
@@ -552,7 +587,7 @@ public sealed class MainForm : Form
         if (MessageBox.Show(this, $"Delete {spool.Brand} {spool.Type} · {spool.Color} from inventory?", "Delete filament",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         data.Spools.RemoveAll(s => s.Id == spool.Id);
-        SaveAndRefresh();
+        SaveAndRefreshFilament();
     }
 
     private void UpdateSpoolQuantity(Spool spool, int quantity)
@@ -562,7 +597,7 @@ public sealed class MainForm : Form
         stored.Quantity = quantity;
         if (!SaveDataOnly()) return;
         SyncQuantityDropdowns($"spool:{spool.Id}", quantity);
-        if (quantity == 0) RefreshViews();
+        if (quantity == 0) RefreshFilamentViews();
     }
 
     private void AddNozzle(NozzleStock? existing = null)
@@ -578,7 +613,7 @@ public sealed class MainForm : Form
         var updated = new NozzleStock { Id = existing?.Id ?? Guid.NewGuid(), PrinterBrand = form.Value("Printer brand"), System = form.Value("Nozzle system"), Diameter = form.Value("Diameter"), Material = form.Value("Material"), Quantity = form.Number("Quantity"), Notes = form.Value("Notes") };
         if (existing is null) data.Nozzles.Add(updated);
         else data.Nozzles[data.Nozzles.FindIndex(n => n.Id == existing.Id)] = updated;
-        SaveAndRefresh();
+        SaveAndRefreshNozzles();
     }
 
     private void EditNozzle(NozzleStock nozzle) => AddNozzle(nozzle);
@@ -588,7 +623,7 @@ public sealed class MainForm : Form
         if (MessageBox.Show(this, $"Delete {nozzle.PrinterBrand} {nozzle.System} {nozzle.Diameter} from inventory?", "Delete nozzle",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         data.Nozzles.RemoveAll(n => n.Id == nozzle.Id);
-        SaveAndRefresh();
+        SaveAndRefreshNozzles();
     }
 
     private void UpdateNozzleQuantity(NozzleStock nozzle, int quantity)
@@ -598,7 +633,7 @@ public sealed class MainForm : Form
         stored.Quantity = quantity;
         if (!SaveDataOnly()) return;
         SyncQuantityDropdowns($"nozzle:{nozzle.Id}", quantity);
-        if (quantity == 0) RefreshViews();
+        if (quantity == 0) RefreshNozzleViews();
     }
 
     private void AddShoppingItem(ShoppingItem? existing = null)
@@ -637,6 +672,9 @@ public sealed class MainForm : Form
 
         brand.TextChanged += (_, _) =>
         {
+            // Avoid rebuilding the type and color lists on every keystroke.
+            if (!ReferenceCatalog.FilamentBrands.Contains(brand.Text, StringComparer.OrdinalIgnoreCase) &&
+                !string.Equals(brand.Text, "Other", StringComparison.OrdinalIgnoreCase)) return;
             var availableTypes = ReferenceCatalog.TypesForBrand(brand.Text);
             var keepType = availableTypes.Contains(filamentType.Text, StringComparer.OrdinalIgnoreCase) ? filamentType.Text : ReferenceCatalog.DefaultTypeForBrand(brand.Text);
             filamentType.BeginUpdate();
@@ -679,7 +717,7 @@ public sealed class MainForm : Form
         };
         if (existing is null) data.ShoppingList.Add(updated);
         else data.ShoppingList[data.ShoppingList.FindIndex(s => s.Id == existing.Id)] = updated;
-        SaveAndRefresh();
+        SaveAndRefreshShopping();
     }
 
     private void EditShoppingItem(ShoppingItem item) => AddShoppingItem(item);
@@ -689,7 +727,16 @@ public sealed class MainForm : Form
         if (MessageBox.Show(this, $"Remove “{item.Name}” from the shopping list?", "Delete shopping item",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         data.ShoppingList.RemoveAll(s => s.Id == item.Id);
-        SaveAndRefresh();
+        SaveAndRefreshShopping();
+    }
+
+    private void ClearShoppingList()
+    {
+        if (data.ShoppingList.Count == 0) return;
+        if (MessageBox.Show(this, "Clear all items from the shopping list?\n\nThis cannot be undone.", "Clear shopping list",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        data.ShoppingList.Clear();
+        SaveAndRefreshShopping();
     }
 
     private void UpdateShoppingQuantity(ShoppingItem item, int quantity)
@@ -734,18 +781,96 @@ public sealed class MainForm : Form
         }
     }
 
-    private void SaveAndRefresh()
+    private void SaveAndRefreshFilament()
     {
         if (!SaveDataOnly()) return;
-        var lists = new[] { filamentCards, nozzleCards, overviewList, shoppingCards };
-        SuspendLayout();
-        foreach (var list in lists) list.SuspendLayout();
-        try { RefreshViews(); }
-        finally
+        RefreshFilamentViews();
+    }
+
+    private void RefreshFilamentViews()
+    {
+        PopulateFilamentCards(filamentCards);
+        PopulateOverviewList();
+    }
+
+    private void SaveAndRefreshNozzles()
+    {
+        if (!SaveDataOnly()) return;
+        RefreshNozzleViews();
+    }
+
+    private void RefreshNozzleViews()
+    {
+        PopulateNozzleCards(nozzleCards);
+        PopulateOverviewList();
+    }
+
+    private void SaveAndRefreshShopping()
+    {
+        if (!SaveDataOnly()) return;
+        PopulateShoppingCards();
+    }
+
+    private void ExportOverviewList()
+    {
+        var spools = data.Spools.Where(s => s.Quantity > 0).OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList();
+        var nozzles = data.Nozzles.Where(n => n.Quantity > 0).OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter).ToList();
+        if (spools.Count == 0 && nozzles.Count == 0)
         {
-            foreach (var list in lists) list.ResumeLayout(true);
-            ResumeLayout(true);
+            MessageBox.Show(this, "There is nothing in the inventory to export.", "Export list", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
         }
+
+        const string programName = "Nias Workshop 3D Printing Filament & Supplies";
+        var exportedAt = DateTime.Now;
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Export list",
+            Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+            DefaultExt = "txt",
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = $"{programName} list {exportedAt:yyyy-MM-dd}.txt",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        var report = new StringBuilder();
+        report.AppendLine(programName);
+        report.AppendLine($"Inventory list - {exportedAt:yyyy-MM-dd HH:mm}");
+        report.AppendLine();
+        report.AppendLine("FILAMENT");
+        if (spools.Count == 0) report.AppendLine("  (none)");
+        foreach (var spool in spools)
+        {
+            report.AppendLine($"  {spool.Brand} · {spool.Type} · {spool.Color}");
+            var details = $"{spool.SpoolWeightGrams:N0} g spool · {spool.Diameter} · Qty: {spool.Quantity}";
+            if (spool.RemainingGrams != spool.SpoolWeightGrams) details += $" · Remaining: {spool.RemainingGrams:N0} g";
+            report.AppendLine($"    {details}");
+            if (!string.IsNullOrWhiteSpace(spool.Notes)) report.AppendLine($"    Notes: {spool.Notes}");
+        }
+        report.AppendLine();
+        report.AppendLine("NOZZLES");
+        if (nozzles.Count == 0) report.AppendLine("  (none)");
+        foreach (var nozzle in nozzles)
+        {
+            report.AppendLine($"  {nozzle.PrinterBrand} · {nozzle.System}");
+            report.AppendLine($"    {nozzle.Diameter} · {nozzle.Material} · Qty: {nozzle.Quantity}");
+            if (!string.IsNullOrWhiteSpace(nozzle.Notes)) report.AppendLine($"    Notes: {nozzle.Notes}");
+        }
+
+        try
+        {
+            File.WriteAllText(dialog.FileName, report.ToString(), new UTF8Encoding(true));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Could not export the list.\n\n" + ex.Message, "Export list", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        status.Text = "●  LIST EXPORTED TO " + dialog.FileName;
+        MessageBox.Show(this, "List exported to:\n\n" + dialog.FileName, "Export list", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
 }
