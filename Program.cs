@@ -1,7 +1,20 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using Microsoft.Win32.SafeHandles;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Win32.SafeHandles;
+
+[assembly: AssemblyTitle("Nias Workshop 3D Printing Filament & Supplies")]
+[assembly: AssemblyDescription("3D printing filament, nozzle and shopping inventory")]
+[assembly: AssemblyCompany("Nias Workshop")]
+[assembly: AssemblyProduct("NiasWorkshop")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 namespace NiasWorkshop;
 
@@ -10,7 +23,8 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        ApplicationConfiguration.Initialize();
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new MainForm());
     }
 }
@@ -68,8 +82,8 @@ internal static class EmbeddedStore
 {
     private const string StreamA = ":NiasInventoryA";
     private const string StreamB = ":NiasInventoryB";
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
-    private static string Executable => Environment.ProcessPath ?? Application.ExecutablePath;
+    private static readonly JavaScriptSerializer Serializer = new() { MaxJsonLength = int.MaxValue };
+    private static string Executable => Application.ExecutablePath;
 
     public static InventoryData Load()
     {
@@ -86,7 +100,9 @@ internal static class EmbeddedStore
         var target = a is null ? StreamA : b is null ? StreamB : a.Generation <= b.Generation ? StreamA : StreamB;
         using var handle = OpenStream(Executable + target, write: true);
         using var stream = new FileStream(handle, FileAccess.Write);
-        JsonSerializer.Serialize(stream, new StoredInventory { Generation = generation, Data = data }, JsonOptions);
+        var json = Serializer.Serialize(new StoredInventory { Generation = generation, Data = data });
+        var bytes = Encoding.UTF8.GetBytes(json);
+        stream.Write(bytes, 0, bytes.Length);
         stream.Flush(flushToDisk: true);
     }
 
@@ -96,12 +112,14 @@ internal static class EmbeddedStore
         {
             using var handle = OpenStream(Executable + name, write: false);
             using var stream = new FileStream(handle, FileAccess.Read);
-            return JsonSerializer.Deserialize<StoredInventory>(stream);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            return Serializer.Deserialize<StoredInventory>(reader.ReadToEnd());
         }
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
         catch (IOException) { return null; }
-        catch (JsonException) { return null; }
+        catch (ArgumentException) { return null; }
+        catch (InvalidOperationException) { return null; }
     }
 
     private static SafeFileHandle OpenStream(string path, bool write)

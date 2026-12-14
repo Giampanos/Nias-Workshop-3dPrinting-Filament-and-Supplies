@@ -1,5 +1,10 @@
+using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
+using System.Linq;
 using System.Text;
+using System.Windows.Forms;
 
 namespace NiasWorkshop;
 
@@ -643,10 +648,10 @@ public sealed class MainForm : Form
 
         var brand = form.AddCombo("Filament brand", ReferenceCatalog.FilamentBrands, existing?.Category == "Filament" ? existing.Brand : "Bambu Lab");
         var filamentTypes = ReferenceCatalog.TypesForBrand(existing?.Category == "Filament" ? existing.Brand : "Bambu Lab").ToList();
-        if (!string.IsNullOrWhiteSpace(existing?.Type) && !filamentTypes.Contains(existing.Type, StringComparer.OrdinalIgnoreCase)) filamentTypes.Add(existing.Type);
+        if (existing is not null && !string.IsNullOrWhiteSpace(existing.Type) && !filamentTypes.Contains(existing.Type, StringComparer.OrdinalIgnoreCase)) filamentTypes.Add(existing.Type);
         var filamentType = form.AddCombo("Filament type", filamentTypes, existing?.Category == "Filament" ? existing.Type : "PLA Basic");
         var colors = ReferenceCatalog.ColorsForBrand(existing?.Category == "Filament" ? existing.Brand : "Bambu Lab").ToList();
-        if (!string.IsNullOrWhiteSpace(existing?.Color) && !colors.Contains(existing.Color, StringComparer.OrdinalIgnoreCase)) colors.Add(existing.Color);
+        if (existing is not null && !string.IsNullOrWhiteSpace(existing.Color) && !colors.Contains(existing.Color, StringComparer.OrdinalIgnoreCase)) colors.Add(existing.Color);
         var color = form.AddCombo("Filament color", colors, existing?.Category == "Filament" ? existing.Color : "Black");
         form.AddCombo("Filament diameter", ["1.75 mm", "2.85 mm", "3.00 mm"], existing?.Category == "Filament" ? existing.Diameter : "1.75 mm");
         form.AddNumber("Spool weight (grams)", existing?.Category == "Filament" ? existing.SpoolWeightGrams : 1000, 1, 100000);
@@ -919,7 +924,7 @@ internal sealed class EntryForm : Form
 
     public void AddNumber(string name, int value, int min, int max)
     {
-        var control = new NumericUpDown { Dock = DockStyle.Fill, Minimum = min, Maximum = max, Value = Math.Clamp(value, min, max), ThousandsSeparator = true, BackColor = Color.FromArgb(39, 39, 42), ForeColor = Color.FromArgb(246, 246, 247), BorderStyle = BorderStyle.FixedSingle };
+        var control = new NumericUpDown { Dock = DockStyle.Fill, Minimum = min, Maximum = max, Value = Math.Min(Math.Max(value, min), max), ThousandsSeparator = true, BackColor = Color.FromArgb(39, 39, 42), ForeColor = Color.FromArgb(246, 246, 247), BorderStyle = BorderStyle.FixedSingle };
         AddField(name, control);
     }
 
