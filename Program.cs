@@ -50,6 +50,7 @@ public sealed class ShoppingItem
     public int Quantity { get; set; } = 1;
     public string Unit { get; set; } = "pcs";
     public string Notes { get; set; } = "";
+    public string AddedAt { get; set; } = "";
 }
 
 public sealed class Spool
@@ -62,7 +63,9 @@ public sealed class Spool
     public int SpoolWeightGrams { get; set; } = 1000;
     public int Quantity { get; set; } = 1;
     public int RemainingGrams { get; set; } = 1000;
+    public decimal PricePerSpool { get; set; }
     public string Notes { get; set; } = "";
+    public string AddedAt { get; set; } = "";
 }
 
 public sealed class NozzleStock
@@ -73,7 +76,9 @@ public sealed class NozzleStock
     public string Diameter { get; set; } = "0.4 mm";
     public string Material { get; set; } = "Brass";
     public int Quantity { get; set; } = 1;
+    public decimal PricePerUnit { get; set; }
     public string Notes { get; set; } = "";
+    public string AddedAt { get; set; } = "";
 }
 
 // Windows alternate data stream: one visible EXE, with inventory attached to it.

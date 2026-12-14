@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -10,8 +11,13 @@ namespace NiasWorkshop;
 
 public sealed class MainForm : Form
 {
+    private const double LowStockRemainingRatio = 0.2;
     private readonly InventoryData data = EmbeddedStore.Load();
     private readonly TabControl mainTabs = new();
+    private readonly TextBox searchBox = new();
+    private readonly ComboBox sortCombo = new();
+    private readonly ComboBox viewCombo = new();
+    private readonly System.Windows.Forms.Timer searchTimer = new() { Interval = 180 };
     private readonly Panel contentHost = new();
     private readonly TabPage overviewPage = new("Overview");
     private readonly TabPage filamentPage = new("Filament");
@@ -86,7 +92,46 @@ public sealed class MainForm : Form
         shoppingTabButton.Dock = DockStyle.Right;
         navigation.Controls.Add(primaryNavigation);
         navigation.Controls.Add(shoppingTabButton);
-        contentHost.Controls.Add(navigation);
+
+        var filterBar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(16, 4, 8, 2), BackColor = ink, WrapContents = false };
+        var searchLabel = new Label { Text = "Search", ForeColor = muted, Font = fontRowDetail, AutoSize = true, Margin = new Padding(4, 13, 2, 0) };
+        searchBox.Width = 190;
+        searchBox.Margin = new Padding(0, 9, 12, 0);
+        searchBox.BackColor = panelRaised;
+        searchBox.ForeColor = text;
+        searchBox.BorderStyle = BorderStyle.FixedSingle;
+        searchBox.Font = fontRowQuantity;
+        var sortLabel = new Label { Text = "Sort", ForeColor = muted, Font = fontRowDetail, AutoSize = true, Margin = new Padding(4, 13, 2, 0) };
+        sortCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+        sortCombo.Width = 160;
+        sortCombo.Margin = new Padding(0, 7, 12, 0);
+        sortCombo.BackColor = panelRaised;
+        sortCombo.ForeColor = text;
+        sortCombo.FlatStyle = FlatStyle.Flat;
+        sortCombo.Font = fontRowQuantity;
+        sortCombo.Items.AddRange(new object[] { "Brand (A–Z)", "Type (A–Z)", "Quantity (high–low)", "Quantity (low–high)", "Recently added" });
+        sortCombo.SelectedIndex = 0;
+        var viewLabel = new Label { Text = "Show", ForeColor = muted, Font = fontRowDetail, AutoSize = true, Margin = new Padding(4, 13, 2, 0) };
+        viewCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+        viewCombo.Width = 160;
+        viewCombo.Margin = new Padding(0, 7, 12, 0);
+        viewCombo.BackColor = panelRaised;
+        viewCombo.ForeColor = text;
+        viewCombo.FlatStyle = FlatStyle.Flat;
+        viewCombo.Font = fontRowQuantity;
+        viewCombo.Items.AddRange(new object[] { "In stock", "Empty / used up", "All items" });
+        viewCombo.SelectedIndex = 0;
+        filterBar.Controls.AddRange(new Control[] { searchLabel, searchBox, sortLabel, sortCombo, viewLabel, viewCombo });
+        searchBox.TextChanged += (_, _) => { searchTimer.Stop(); searchTimer.Start(); };
+        searchTimer.Tick += (_, _) => { searchTimer.Stop(); RefreshViews(); };
+        sortCombo.SelectedIndexChanged += (_, _) => { if (sortCombo.SelectedIndex >= 0) RefreshViews(); };
+        viewCombo.SelectedIndexChanged += (_, _) => { if (viewCombo.SelectedIndex >= 0) RefreshViews(); };
+        FormClosed += (_, _) => searchTimer.Stop();
+
+        var topArea = new Panel { Dock = DockStyle.Top, Height = 96, BackColor = ink };
+        topArea.Controls.Add(filterBar);
+        topArea.Controls.Add(navigation);
+        contentHost.Controls.Add(topArea);
         void UpdateNavigation()
         {
             foreach (var (button, page) in new[]
@@ -279,31 +324,33 @@ public sealed class MainForm : Form
         PopulateNozzleCards(nozzleCards);
         PopulateOverviewList();
         PopulateShoppingCards();
+        UpdateStatus();
     }
 
     private void PopulateFilamentCards(FlowLayoutPanel cards)
     {
-        var items = data.Spools.Where(s => s.Quantity > 0).OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList();
+        var items = SortSpools(data.Spools.Where(MatchesSpoolView).Where(MatchesSpoolSearch));
         var rows = new List<Control> { SectionHeading("FILAMENT") };
-        if (items.Count == 0) rows.Add(OverviewEmptyRow("No filament in inventory"));
+        if (items.Count == 0) rows.Add(OverviewEmptyRow(EmptyInventoryMessage("filament")));
         foreach (var spool in items)
             rows.Add(MakeOverviewRow("FILAMENT",
                 $"{spool.Brand}  ·  {spool.Type}  ·  {spool.Color}",
-                $"{spool.SpoolWeightGrams:N0} g spool  ·  {spool.Diameter}",
+                SpoolDetails(spool),
                 spool.Quantity, quantity => UpdateSpoolQuantity(spool, quantity),
-                () => EditSpool(spool), () => DeleteSpool(spool), $"spool:{spool.Id}"));
+                () => EditSpool(spool), () => DeleteSpool(spool), $"spool:{spool.Id}",
+                "Use…", () => UseFilament(spool), SpoolProgress(spool)));
         ReplaceListRows(cards, rows);
     }
 
     private void PopulateNozzleCards(FlowLayoutPanel cards)
     {
-        var items = data.Nozzles.Where(n => n.Quantity > 0).OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter).ToList();
+        var items = SortNozzles(data.Nozzles.Where(MatchesNozzleView).Where(MatchesNozzleSearch));
         var rows = new List<Control> { SectionHeading("NOZZLES") };
-        if (items.Count == 0) rows.Add(OverviewEmptyRow("No nozzles in inventory"));
+        if (items.Count == 0) rows.Add(OverviewEmptyRow(EmptyInventoryMessage("nozzle")));
         foreach (var nozzle in items)
             rows.Add(MakeOverviewRow("NOZZLE",
                 $"{nozzle.PrinterBrand}  ·  {nozzle.System}",
-                $"{nozzle.Diameter}  ·  {nozzle.Material}",
+                NozzleDetails(nozzle),
                 nozzle.Quantity, quantity => UpdateNozzleQuantity(nozzle, quantity),
                 () => EditNozzle(nozzle), () => DeleteNozzle(nozzle), $"nozzle:{nozzle.Id}"));
         ReplaceListRows(cards, rows);
@@ -312,22 +359,23 @@ public sealed class MainForm : Form
     private void PopulateOverviewList()
     {
         var rows = new List<Control> { SectionHeading("FILAMENT") };
-        var spools = data.Spools.Where(s => s.Quantity > 0).OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList();
-        if (spools.Count == 0) rows.Add(OverviewEmptyRow("No filament in inventory"));
+        var spools = SortSpools(data.Spools.Where(MatchesSpoolView).Where(MatchesSpoolSearch));
+        if (spools.Count == 0) rows.Add(OverviewEmptyRow(EmptyInventoryMessage("filament")));
         foreach (var spool in spools)
             rows.Add(MakeOverviewRow("FILAMENT",
                 $"{spool.Brand}  ·  {spool.Type}  ·  {spool.Color}",
-                $"{spool.SpoolWeightGrams:N0} g spool  ·  {spool.Diameter}",
+                SpoolDetails(spool),
                 spool.Quantity, quantity => UpdateSpoolQuantity(spool, quantity),
-                () => EditSpool(spool), () => DeleteSpool(spool), $"spool:{spool.Id}"));
+                () => EditSpool(spool), () => DeleteSpool(spool), $"spool:{spool.Id}",
+                "Use…", () => UseFilament(spool), SpoolProgress(spool)));
 
         rows.Add(SectionHeading("NOZZLES"));
-        var nozzles = data.Nozzles.Where(n => n.Quantity > 0).OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter).ToList();
-        if (nozzles.Count == 0) rows.Add(OverviewEmptyRow("No nozzles in inventory"));
+        var nozzles = SortNozzles(data.Nozzles.Where(MatchesNozzleView).Where(MatchesNozzleSearch));
+        if (nozzles.Count == 0) rows.Add(OverviewEmptyRow(EmptyInventoryMessage("nozzle")));
         foreach (var nozzle in nozzles)
             rows.Add(MakeOverviewRow("NOZZLE",
                 $"{nozzle.PrinterBrand}  ·  {nozzle.System}",
-                $"{nozzle.Diameter}  ·  {nozzle.Material}",
+                NozzleDetails(nozzle),
                 nozzle.Quantity, quantity => UpdateNozzleQuantity(nozzle, quantity),
                 () => EditNozzle(nozzle), () => DeleteNozzle(nozzle), $"nozzle:{nozzle.Id}"));
         ReplaceListRows(overviewList, rows);
@@ -335,16 +383,112 @@ public sealed class MainForm : Form
 
     private void PopulateShoppingCards()
     {
-        var shoppingItems = data.ShoppingList.OrderBy(s => s.Name).ToList();
+        var shoppingItems = SortShopping(data.ShoppingList.Where(MatchesShoppingSearch));
         var rows = new List<Control> { SectionHeading("SHOPPING LIST") };
         if (shoppingItems.Count == 0)
-            rows.Add(OverviewEmptyRow("Your shopping list is empty"));
+            rows.Add(OverviewEmptyRow(string.IsNullOrWhiteSpace(searchBox.Text) ? "Your shopping list is empty" : "No shopping-list items match your search"));
         foreach (var item in shoppingItems)
             rows.Add(MakeOverviewRow(item.Category.ToUpperInvariant(), item.Name,
                 $"{item.Unit} needed{(string.IsNullOrWhiteSpace(item.Notes) ? "" : "  ·  " + item.Notes)}",
                 item.Quantity, quantity => UpdateShoppingQuantity(item, quantity),
-                () => EditShoppingItem(item), () => DeleteShoppingItem(item), $"shopping:{item.Id}"));
+                () => EditShoppingItem(item), () => DeleteShoppingItem(item), $"shopping:{item.Id}",
+                "Bought", () => MarkShoppingPurchased(item)));
         ReplaceListRows(shoppingCards, rows);
+    }
+
+    private static bool SameText(string? left, string? right) =>
+        string.Equals((left ?? "").Trim(), (right ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private bool MatchesSearch(params string?[] values)
+    {
+        var query = searchBox.Text.Trim();
+        if (query.Length == 0) return true;
+        var terms = query.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        return terms.All(term => values.Any(value => value is not null && value.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0));
+    }
+
+    private bool MatchesSpoolSearch(Spool spool) =>
+        MatchesSearch(spool.Brand, spool.Type, spool.Color, spool.Diameter, spool.Notes);
+
+    private bool MatchesNozzleSearch(NozzleStock nozzle) =>
+        MatchesSearch(nozzle.PrinterBrand, nozzle.System, nozzle.Diameter, nozzle.Material, nozzle.Notes);
+
+    private bool MatchesShoppingSearch(ShoppingItem item) =>
+        MatchesSearch(item.Name, item.Category, item.Brand, item.Type, item.Color, item.Diameter, item.Material, item.Notes);
+
+    private bool MatchesSpoolView(Spool spool) => viewCombo.SelectedIndex switch
+    {
+        1 => spool.Quantity <= 0,
+        2 => true,
+        _ => spool.Quantity > 0
+    };
+
+    private bool MatchesNozzleView(NozzleStock nozzle) => viewCombo.SelectedIndex switch
+    {
+        1 => nozzle.Quantity <= 0,
+        2 => true,
+        _ => nozzle.Quantity > 0
+    };
+
+    private List<Spool> SortSpools(IEnumerable<Spool> source) => sortCombo.SelectedIndex switch
+    {
+        1 => source.OrderBy(s => s.Type).ThenBy(s => s.Brand).ThenBy(s => s.Color).ToList(),
+        2 => source.OrderByDescending(s => s.Quantity).ThenBy(s => s.Brand).ThenBy(s => s.Type).ToList(),
+        3 => source.OrderBy(s => s.Quantity).ThenBy(s => s.Brand).ThenBy(s => s.Type).ToList(),
+        4 => source.OrderByDescending(s => s.AddedAt ?? "", StringComparer.Ordinal).ThenBy(s => s.Brand).ThenBy(s => s.Type).ToList(),
+        _ => source.OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList()
+    };
+
+    private List<NozzleStock> SortNozzles(IEnumerable<NozzleStock> source) => sortCombo.SelectedIndex switch
+    {
+        1 => source.OrderBy(n => n.System).ThenBy(n => n.PrinterBrand).ThenBy(n => n.Diameter).ToList(),
+        2 => source.OrderByDescending(n => n.Quantity).ThenBy(n => n.PrinterBrand).ThenBy(n => n.System).ToList(),
+        3 => source.OrderBy(n => n.Quantity).ThenBy(n => n.PrinterBrand).ThenBy(n => n.System).ToList(),
+        4 => source.OrderByDescending(n => n.AddedAt ?? "", StringComparer.Ordinal).ThenBy(n => n.PrinterBrand).ThenBy(n => n.System).ToList(),
+        _ => source.OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter).ToList()
+    };
+
+    private List<ShoppingItem> SortShopping(IEnumerable<ShoppingItem> source) => sortCombo.SelectedIndex switch
+    {
+        1 => source.OrderBy(s => s.Category).ThenBy(s => s.Type).ThenBy(s => s.Name).ToList(),
+        2 => source.OrderByDescending(s => s.Quantity).ThenBy(s => s.Name).ToList(),
+        3 => source.OrderBy(s => s.Quantity).ThenBy(s => s.Name).ToList(),
+        4 => source.OrderByDescending(s => s.AddedAt ?? "", StringComparer.Ordinal).ThenBy(s => s.Name).ToList(),
+        _ => source.OrderBy(s => s.Name).ToList()
+    };
+
+    private string EmptyInventoryMessage(string noun)
+    {
+        if (!string.IsNullOrWhiteSpace(searchBox.Text)) return $"No {noun} matches your search";
+        if (viewCombo.SelectedIndex == 1) return $"No empty or used-up {noun}";
+        return $"No {noun} in inventory";
+    }
+
+    private static bool IsLowStock(Spool spool) =>
+        spool.Quantity > 0 &&
+        (spool.Quantity <= 1 ||
+         (spool.SpoolWeightGrams > 0 && spool.RemainingGrams <= spool.SpoolWeightGrams * LowStockRemainingRatio));
+
+    private static bool IsLowStock(NozzleStock nozzle) => nozzle.Quantity > 0 && nozzle.Quantity <= 1;
+
+    private static double SpoolProgress(Spool spool) =>
+        spool.SpoolWeightGrams <= 0 ? 0 : Math.Max(0, Math.Min(1, (double)spool.RemainingGrams / spool.SpoolWeightGrams));
+
+    private static string SpoolDetails(Spool spool)
+    {
+        var percent = (int)Math.Round(SpoolProgress(spool) * 100);
+        var details = $"{spool.SpoolWeightGrams:N0} g spool  ·  {spool.Diameter}  ·  {spool.RemainingGrams:N0}/{spool.SpoolWeightGrams:N0} g ({percent}%)";
+        if (spool.PricePerSpool > 0) details += $"  ·  {spool.PricePerSpool:0.00} each";
+        if (IsLowStock(spool)) details = "LOW STOCK  ·  " + details;
+        return details;
+    }
+
+    private static string NozzleDetails(NozzleStock nozzle)
+    {
+        var details = $"{nozzle.Diameter}  ·  {nozzle.Material}";
+        if (nozzle.PricePerUnit > 0) details += $"  ·  {nozzle.PricePerUnit:0.00} each";
+        if (IsLowStock(nozzle)) details = "LOW STOCK  ·  " + details;
+        return details;
     }
 
     private static void ReplaceListRows(FlowLayoutPanel list, List<Control> rows)
@@ -384,15 +528,17 @@ public sealed class MainForm : Form
     private Control OverviewEmptyRow(string message) =>
         new Label { Text = message, ForeColor = muted, BackColor = ink, Font = fontEmpty, TextAlign = ContentAlignment.MiddleLeft, AutoSize = false, Size = new Size(Math.Max(700, overviewList.ClientSize.Width - 40), 38), Margin = new Padding(8, 0, 4, 0) };
 
-    private Control MakeOverviewRow(string category, string title, string details, int quantity, Action<int> changeQuantity, Action edit, Action delete, string rowKey)
+    private Control MakeOverviewRow(string category, string title, string details, int quantity, Action<int> changeQuantity, Action edit, Action delete, string rowKey, string? extraText = null, Action? extraAction = null, double? progressFraction = null)
     {
         var row = new Panel
         {
             Width = Math.Max(700, ClientSize.Width - 90),
-            Height = 62,
+            Height = 68,
             BackColor = ink,
             Margin = new Padding(4, 0, 4, 0)
         };
+        var shift = extraAction is null ? 0 : 92;
+        row.Tag = shift;
         row.Paint += (_, e) =>
         {
             using var pen = new Pen(line);
@@ -402,8 +548,8 @@ public sealed class MainForm : Form
         var categoryLabel = new Label
         {
             Text = category,
-            Location = new Point(12, 4),
-            Size = new Size(100, 52),
+            Location = new Point(12, 5),
+            Size = new Size(100, 58),
             ForeColor = green,
             Font = fontEyebrow,
             TextAlign = ContentAlignment.MiddleLeft
@@ -411,8 +557,8 @@ public sealed class MainForm : Form
         var titleLabel = new Label
         {
             Text = title,
-            Location = new Point(122, 2),
-            Size = new Size(Math.Max(180, row.Width - 390), 28),
+            Location = new Point(122, 3),
+            Size = new Size(Math.Max(140, row.Width - 390 - shift), 26),
             ForeColor = text,
             Font = fontRowTitle,
             TextAlign = ContentAlignment.MiddleLeft,
@@ -422,8 +568,8 @@ public sealed class MainForm : Form
         var detailsLabel = new Label
         {
             Text = details,
-            Location = new Point(122, 30),
-            Size = new Size(Math.Max(160, row.Width - 390), 25),
+            Location = new Point(122, 29),
+            Size = new Size(Math.Max(140, row.Width - 390 - shift), 22),
             ForeColor = muted,
             Font = fontRowDetail,
             TextAlign = ContentAlignment.MiddleLeft,
@@ -433,7 +579,7 @@ public sealed class MainForm : Form
         };
         var quantityCombo = new ComboBox
         {
-            Location = new Point(row.Width - 218, 16),
+            Location = new Point(row.Width - 218 - shift, 19),
             Size = new Size(64, 30),
             Tag = rowKey,
             DropDownStyle = ComboBoxStyle.DropDownList,
@@ -456,8 +602,8 @@ public sealed class MainForm : Form
         var quantityLabel = new Label
         {
             Text = "Qty",
-            Location = new Point(row.Width - 264, 12),
-            Size = new Size(40, 38),
+            Location = new Point(row.Width - 264 - shift, 14),
+            Size = new Size(40, 40),
             ForeColor = muted,
             Font = fontRowDetail,
             TextAlign = ContentAlignment.MiddleCenter,
@@ -467,7 +613,7 @@ public sealed class MainForm : Form
         {
             Text = "Edit",
             Size = new Size(54, 30),
-            Location = new Point(row.Width - 140, 16),
+            Location = new Point(row.Width - 140, 19),
             BackColor = panelRaised,
             ForeColor = text,
             FlatStyle = FlatStyle.Flat,
@@ -481,7 +627,7 @@ public sealed class MainForm : Form
         {
             Text = "Delete",
             Size = new Size(64, 30),
-            Location = new Point(row.Width - 76, 16),
+            Location = new Point(row.Width - 76, 19),
             BackColor = panelRaised,
             ForeColor = Color.FromArgb(235, 146, 146),
             FlatStyle = FlatStyle.Flat,
@@ -491,7 +637,58 @@ public sealed class MainForm : Form
         };
         deleteButton.FlatAppearance.BorderColor = line;
         deleteButton.Click += (_, _) => delete();
+
+        Button? extraButton = null;
+        if (extraAction is not null)
+        {
+            extraButton = new Button
+            {
+                Text = extraText ?? "",
+                Size = new Size(80, 30),
+                Location = new Point(row.Width - 232, 19),
+                BackColor = panelRaised,
+                ForeColor = text,
+                FlatStyle = FlatStyle.Flat,
+                Font = fontRowButton,
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            extraButton.FlatAppearance.BorderColor = line;
+            extraButton.Click += (_, _) => extraAction();
+        }
+
+        Panel? progressBar = null;
+        if (progressFraction is double fraction)
+        {
+            progressBar = new Panel
+            {
+                Location = new Point(122, 54),
+                Size = new Size(Math.Min(220, Math.Max(80, row.Width - 482)), 5),
+                BackColor = panelRaised,
+                Tag = "progress"
+            };
+            progressBar.Paint += (_, e) =>
+            {
+                var ratio = Math.Max(0, Math.Min(1, fraction));
+                if (ratio <= 0) return;
+                var color = ratio <= LowStockRemainingRatio
+                    ? Color.FromArgb(235, 146, 146)
+                    : ratio <= 0.5 ? Color.FromArgb(235, 190, 120) : green;
+                using var brush = new SolidBrush(color);
+                e.Graphics.FillRectangle(brush, 0, 0, Math.Max(1, (int)Math.Round(progressBar.Width * ratio)), progressBar.Height);
+            };
+        }
+
         row.Controls.AddRange([categoryLabel, titleLabel, detailsLabel, quantityLabel, quantityCombo, editButton, deleteButton]);
+        if (extraButton is not null) row.Controls.Add(extraButton);
+        if (progressBar is not null) row.Controls.Add(progressBar);
+
+        void EditOnDoubleClick(Control control) => control.DoubleClick += (_, _) => edit();
+        EditOnDoubleClick(row);
+        EditOnDoubleClick(categoryLabel);
+        EditOnDoubleClick(titleLabel);
+        EditOnDoubleClick(detailsLabel);
+        if (progressBar is not null) EditOnDoubleClick(progressBar);
         return row;
     }
 
@@ -502,9 +699,16 @@ public sealed class MainForm : Form
         {
             control.Width = width;
             if (control is Panel row)
+            {
+                var shift = row.Tag is int value ? value : 0;
                 foreach (Control child in row.Controls)
-                    if (child is Label label && (label.Location.Y == 2 || label.Location.Y == 30))
-                        label.Width = Math.Max(160, row.Width - 390);
+                {
+                    if (child is Label label && (label.Location.Y == 3 || label.Location.Y == 29))
+                        label.Width = Math.Max(140, row.Width - 390 - shift);
+                    else if (child is Panel bar && Equals(bar.Tag, "progress"))
+                        bar.Width = Math.Min(220, Math.Max(80, row.Width - 482));
+                }
+            }
         }
     }
 
@@ -577,10 +781,35 @@ public sealed class MainForm : Form
         form.AddNumber("Spool weight (grams)", existing?.SpoolWeightGrams ?? 1000, 1, 100000);
         form.AddNumber("Spool count", existing?.Quantity ?? 1, 0, 100000);
         form.AddNumber("Remaining grams per spool", existing?.RemainingGrams ?? existing?.SpoolWeightGrams ?? 1000, 0, 100000);
+        form.AddMoney("Price per spool", existing?.PricePerSpool ?? 0m, 0m, 1000000m);
         form.AddText("Notes", existing?.Notes ?? "");
         if (form.ShowDialog(this) != DialogResult.OK) return;
-        var updated = new Spool { Id = existing?.Id ?? Guid.NewGuid(), Brand = form.Value("Brand"), Type = form.Value("Filament type"), Color = form.Value("Color"), Diameter = form.Value("Filament diameter"), SpoolWeightGrams = form.Number("Spool weight (grams)"), Quantity = form.Number("Spool count"), RemainingGrams = form.Number("Remaining grams per spool"), Notes = form.Value("Notes") };
-        if (existing is null) data.Spools.Add(updated);
+        var updated = new Spool
+        {
+            Id = existing?.Id ?? Guid.NewGuid(),
+            Brand = form.Value("Brand"),
+            Type = form.Value("Filament type"),
+            Color = form.Value("Color"),
+            Diameter = form.Value("Filament diameter"),
+            SpoolWeightGrams = form.Number("Spool weight (grams)"),
+            Quantity = form.Number("Spool count"),
+            RemainingGrams = form.Number("Remaining grams per spool"),
+            PricePerSpool = form.Money("Price per spool"),
+            Notes = form.Value("Notes"),
+            AddedAt = existing is null ? DateTime.UtcNow.ToString("O") : (existing.AddedAt ?? "")
+        };
+        if (existing is null)
+        {
+            var duplicate = data.Spools.FirstOrDefault(s =>
+                SameText(s.Brand, updated.Brand) &&
+                SameText(s.Type, updated.Type) &&
+                SameText(s.Color, updated.Color) &&
+                SameText(s.Diameter, updated.Diameter));
+            if (duplicate is not null && MessageBox.Show(this,
+                    $"A matching filament already exists:\n\n{duplicate.Brand} {duplicate.Type} · {duplicate.Color} · {duplicate.Diameter}\nQuantity in stock: {duplicate.Quantity}\n\nAdd this as a separate entry anyway?",
+                    "Possible duplicate", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            data.Spools.Add(updated);
+        }
         else data.Spools[data.Spools.FindIndex(s => s.Id == existing.Id)] = updated;
         SaveAndRefreshFilament();
     }
@@ -602,7 +831,8 @@ public sealed class MainForm : Form
         stored.Quantity = quantity;
         if (!SaveDataOnly()) return;
         SyncQuantityDropdowns($"spool:{spool.Id}", quantity);
-        if (quantity == 0) RefreshFilamentViews();
+        if (quantity == 0 || viewCombo.SelectedIndex == 1 || sortCombo.SelectedIndex is 2 or 3)
+            RefreshFilamentViews();
     }
 
     private void AddNozzle(NozzleStock? existing = null)
@@ -613,10 +843,33 @@ public sealed class MainForm : Form
         form.AddCombo("Diameter", ReferenceCatalog.NozzleDiameters, existing?.Diameter ?? "0.4 mm");
         form.AddCombo("Material", ReferenceCatalog.NozzleMaterials, existing?.Material ?? "Brass");
         form.AddNumber("Quantity", existing?.Quantity ?? 1, 0, 100000);
+        form.AddMoney("Price per nozzle", existing?.PricePerUnit ?? 0m, 0m, 1000000m);
         form.AddText("Notes", existing?.Notes ?? "");
         if (form.ShowDialog(this) != DialogResult.OK) return;
-        var updated = new NozzleStock { Id = existing?.Id ?? Guid.NewGuid(), PrinterBrand = form.Value("Printer brand"), System = form.Value("Nozzle system"), Diameter = form.Value("Diameter"), Material = form.Value("Material"), Quantity = form.Number("Quantity"), Notes = form.Value("Notes") };
-        if (existing is null) data.Nozzles.Add(updated);
+        var updated = new NozzleStock
+        {
+            Id = existing?.Id ?? Guid.NewGuid(),
+            PrinterBrand = form.Value("Printer brand"),
+            System = form.Value("Nozzle system"),
+            Diameter = form.Value("Diameter"),
+            Material = form.Value("Material"),
+            Quantity = form.Number("Quantity"),
+            PricePerUnit = form.Money("Price per nozzle"),
+            Notes = form.Value("Notes"),
+            AddedAt = existing is null ? DateTime.UtcNow.ToString("O") : (existing.AddedAt ?? "")
+        };
+        if (existing is null)
+        {
+            var duplicate = data.Nozzles.FirstOrDefault(n =>
+                SameText(n.PrinterBrand, updated.PrinterBrand) &&
+                SameText(n.System, updated.System) &&
+                SameText(n.Diameter, updated.Diameter) &&
+                SameText(n.Material, updated.Material));
+            if (duplicate is not null && MessageBox.Show(this,
+                    $"A matching nozzle already exists:\n\n{duplicate.PrinterBrand} {duplicate.System} · {duplicate.Diameter} · {duplicate.Material}\nQuantity in stock: {duplicate.Quantity}\n\nAdd this as a separate entry anyway?",
+                    "Possible duplicate", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            data.Nozzles.Add(updated);
+        }
         else data.Nozzles[data.Nozzles.FindIndex(n => n.Id == existing.Id)] = updated;
         SaveAndRefreshNozzles();
     }
@@ -638,7 +891,8 @@ public sealed class MainForm : Form
         stored.Quantity = quantity;
         if (!SaveDataOnly()) return;
         SyncQuantityDropdowns($"nozzle:{nozzle.Id}", quantity);
-        if (quantity == 0) RefreshNozzleViews();
+        if (quantity == 0 || viewCombo.SelectedIndex == 1 || sortCombo.SelectedIndex is 2 or 3)
+            RefreshNozzleViews();
     }
 
     private void AddShoppingItem(ShoppingItem? existing = null)
@@ -718,7 +972,8 @@ public sealed class MainForm : Form
                 : $"{itemBrand} {itemType} · {diameter} {material}",
             Quantity = form.Number("Quantity needed"),
             Unit = isFilament ? "spools" : "pcs",
-            Notes = form.Value("Notes")
+            Notes = form.Value("Notes"),
+            AddedAt = existing is null ? DateTime.UtcNow.ToString("O") : (existing.AddedAt ?? "")
         };
         if (existing is null) data.ShoppingList.Add(updated);
         else data.ShoppingList[data.ShoppingList.FindIndex(s => s.Id == existing.Id)] = updated;
@@ -753,12 +1008,100 @@ public sealed class MainForm : Form
         SyncQuantityDropdowns($"shopping:{item.Id}", quantity);
     }
 
+    private void UseFilament(Spool spool)
+    {
+        var stored = data.Spools.FirstOrDefault(s => s.Id == spool.Id);
+        if (stored is null) return;
+        using var form = new EntryForm($"Use filament (remaining {stored.RemainingGrams:N0} g)");
+        form.AddNumber("Grams used", Math.Min(100, Math.Max(0, stored.RemainingGrams)), 0, 1000000);
+        if (form.ShowDialog(this) != DialogResult.OK) return;
+        var used = form.Number("Grams used");
+        if (used <= 0) return;
+        var previous = stored.RemainingGrams;
+        stored.RemainingGrams = Math.Max(0, stored.RemainingGrams - used);
+        if (!SaveDataOnly())
+        {
+            stored.RemainingGrams = previous;
+            return;
+        }
+        RefreshFilamentViews();
+    }
+
+    private void MarkShoppingPurchased(ShoppingItem item)
+    {
+        var stored = data.ShoppingList.FirstOrDefault(s => s.Id == item.Id);
+        if (stored is null) return;
+        if (MessageBox.Show(this, $"Move “{stored.Name}” ({stored.Quantity} {stored.Unit}) into inventory?", "Mark as purchased",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+        Spool? addedSpool = null;
+        NozzleStock? addedNozzle = null;
+        if (stored.Category.Equals("Filament", StringComparison.OrdinalIgnoreCase))
+        {
+            var brand = string.IsNullOrWhiteSpace(stored.Brand) ? "Other" : stored.Brand.Trim();
+            var weight = stored.SpoolWeightGrams > 0 ? stored.SpoolWeightGrams : 1000;
+            addedSpool = new Spool
+            {
+                Brand = brand,
+                Type = string.IsNullOrWhiteSpace(stored.Type) ? ReferenceCatalog.DefaultTypeForBrand(brand) : stored.Type.Trim(),
+                Color = string.IsNullOrWhiteSpace(stored.Color) ? "Black" : stored.Color.Trim(),
+                Diameter = string.IsNullOrWhiteSpace(stored.Diameter) ? "1.75 mm" : stored.Diameter.Trim(),
+                SpoolWeightGrams = weight,
+                Quantity = Math.Max(1, stored.Quantity),
+                RemainingGrams = weight,
+                Notes = stored.Notes,
+                AddedAt = DateTime.UtcNow.ToString("O")
+            };
+            data.Spools.Add(addedSpool);
+        }
+        else
+        {
+            addedNozzle = new NozzleStock
+            {
+                PrinterBrand = string.IsNullOrWhiteSpace(stored.Brand) ? "Other" : stored.Brand.Trim(),
+                System = string.IsNullOrWhiteSpace(stored.Type) ? "Other / custom" : stored.Type.Trim(),
+                Diameter = string.IsNullOrWhiteSpace(stored.Diameter) ? "0.4 mm" : stored.Diameter.Trim(),
+                Material = string.IsNullOrWhiteSpace(stored.Material) ? "Brass" : stored.Material.Trim(),
+                Quantity = Math.Max(1, stored.Quantity),
+                Notes = stored.Notes,
+                AddedAt = DateTime.UtcNow.ToString("O")
+            };
+            data.Nozzles.Add(addedNozzle);
+        }
+        data.ShoppingList.RemoveAll(s => s.Id == stored.Id);
+        if (!SaveDataOnly())
+        {
+            if (addedSpool is not null) data.Spools.RemoveAll(s => s.Id == addedSpool.Id);
+            if (addedNozzle is not null) data.Nozzles.RemoveAll(n => n.Id == addedNozzle.Id);
+            data.ShoppingList.Add(stored);
+            return;
+        }
+        RefreshViews();
+    }
+
+    private decimal CalculateInventoryValue()
+    {
+        decimal total = 0;
+        foreach (var spool in data.Spools.Where(s => s.Quantity > 0)) total += spool.PricePerSpool * spool.Quantity;
+        foreach (var nozzle in data.Nozzles.Where(n => n.Quantity > 0)) total += nozzle.PricePerUnit * nozzle.Quantity;
+        return total;
+    }
+
+    private void UpdateStatus(string prefix = "●  INVENTORY SAVED WITH THIS APP")
+    {
+        var parts = new List<string> { prefix };
+        var lowStock = data.Spools.Count(IsLowStock) + data.Nozzles.Count(IsLowStock);
+        if (lowStock > 0) parts.Add("LOW STOCK: " + lowStock);
+        parts.Add("TOTAL VALUE: " + CalculateInventoryValue().ToString("0.00", CultureInfo.CurrentCulture));
+        status.Text = string.Join("  ·  ", parts);
+    }
+
     private bool SaveDataOnly()
     {
         try
         {
             EmbeddedStore.Save(data);
-            status.Text = "●  SAVED WITH THIS APP";
+            UpdateStatus("●  SAVED WITH THIS APP");
             return true;
         }
         catch (Exception ex)
@@ -816,6 +1159,33 @@ public sealed class MainForm : Form
         PopulateShoppingCards();
     }
 
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == (Keys.Control | Keys.F))
+        {
+            searchBox.Focus();
+            searchBox.SelectAll();
+            return true;
+        }
+        if (keyData == (Keys.Control | Keys.N))
+        {
+            AddForActiveTab();
+            return true;
+        }
+        if (keyData == (Keys.Control | Keys.D1)) { mainTabs.SelectedTab = filamentPage; return true; }
+        if (keyData == (Keys.Control | Keys.D2)) { mainTabs.SelectedTab = nozzlePage; return true; }
+        if (keyData == (Keys.Control | Keys.D3)) { mainTabs.SelectedTab = overviewPage; return true; }
+        if (keyData == (Keys.Control | Keys.D4)) { mainTabs.SelectedTab = shoppingPage; return true; }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private void AddForActiveTab()
+    {
+        if (mainTabs.SelectedTab == nozzlePage) AddNozzle();
+        else if (mainTabs.SelectedTab == shoppingPage) AddShoppingItem();
+        else AddSpool();
+    }
+
     private void ExportOverviewList()
     {
         var spools = data.Spools.Where(s => s.Quantity > 0).OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList();
@@ -852,6 +1222,7 @@ public sealed class MainForm : Form
             var details = $"{spool.SpoolWeightGrams:N0} g spool · {spool.Diameter} · Qty: {spool.Quantity}";
             if (spool.RemainingGrams != spool.SpoolWeightGrams) details += $" · Remaining: {spool.RemainingGrams:N0} g";
             report.AppendLine($"    {details}");
+            if (spool.PricePerSpool > 0) report.AppendLine($"    Price: {spool.PricePerSpool:0.00} each · Value: {spool.PricePerSpool * spool.Quantity:0.00}");
             if (!string.IsNullOrWhiteSpace(spool.Notes)) report.AppendLine($"    Notes: {spool.Notes}");
         }
         report.AppendLine();
@@ -861,8 +1232,11 @@ public sealed class MainForm : Form
         {
             report.AppendLine($"  {nozzle.PrinterBrand} · {nozzle.System}");
             report.AppendLine($"    {nozzle.Diameter} · {nozzle.Material} · Qty: {nozzle.Quantity}");
+            if (nozzle.PricePerUnit > 0) report.AppendLine($"    Price: {nozzle.PricePerUnit:0.00} each · Value: {nozzle.PricePerUnit * nozzle.Quantity:0.00}");
             if (!string.IsNullOrWhiteSpace(nozzle.Notes)) report.AppendLine($"    Notes: {nozzle.Notes}");
         }
+        report.AppendLine();
+        report.AppendLine($"TOTAL INVENTORY VALUE: {CalculateInventoryValue().ToString("0.00", CultureInfo.CurrentCulture)}");
 
         try
         {
@@ -928,6 +1302,12 @@ internal sealed class EntryForm : Form
         AddField(name, control);
     }
 
+    public void AddMoney(string name, decimal value, decimal min, decimal max)
+    {
+        var control = new NumericUpDown { Dock = DockStyle.Fill, DecimalPlaces = 2, Increment = 0.5m, Minimum = min, Maximum = max, Value = Math.Min(Math.Max(value, min), max), ThousandsSeparator = true, BackColor = Color.FromArgb(39, 39, 42), ForeColor = Color.FromArgb(246, 246, 247), BorderStyle = BorderStyle.FixedSingle };
+        AddField(name, control);
+    }
+
     private void AddField(string name, Control control)
     {
         table.RowCount = row + 1;
@@ -952,4 +1332,5 @@ internal sealed class EntryForm : Form
 
     public string Value(string name) => fields[name] switch { ComboBox c => c.Text.Trim(), TextBox t => t.Text.Trim(), _ => "" };
     public int Number(string name) => fields[name] is NumericUpDown n ? (int)n.Value : 0;
+    public decimal Money(string name) => fields[name] is NumericUpDown n ? n.Value : 0m;
 }
