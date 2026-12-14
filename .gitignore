@@ -6,3 +6,4 @@ publish/
 *.suo
 *.pdb
 *.exe
+!NiasWorkshop-v2.exe
