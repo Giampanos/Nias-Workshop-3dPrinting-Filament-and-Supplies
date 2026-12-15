@@ -30,6 +30,9 @@ namespace NiasWorkshop.Tests
             Run("EmbeddedStore save, backups and clone", StoreSaveBackupsAndClone);
             Run("EmbeddedStore backup ring retention", BackupRingRetention);
             Run("EmbeddedStore legacy ADS compatibility", LegacyAdsCompatibility);
+            Run("EmbeddedStore backup file export/import", BackupFileRoundTrip);
+            Run("EmbeddedStore rejects invalid backup files", InvalidBackupFiles);
+            Run("InventoryWarning missing-stream detection", MissingStreamWarning);
 
             Console.WriteLine();
             Console.WriteLine($"Passed: {passed}, Failed: {failed}");
@@ -221,11 +224,15 @@ namespace NiasWorkshop.Tests
 
         private static void StoreSaveBackupsAndClone()
         {
-            var initial = EmbeddedStore.Load();
+            var initialStatus = EmbeddedStore.LoadWithStatus();
+            var initial = initialStatus.Data;
+            Assert(!initialStatus.HasInventoryStreams && initialStatus.Generation == 0, "Fresh test EXE should have no inventory stream");
             Assert(initial.Spools.Count == 0 && initial.Nozzles.Count == 0 && initial.ShoppingList.Count == 0, "Fresh test EXE should start empty");
             Assert(EmbeddedStore.ListBackups().Count == 0, "Fresh test EXE should have no backups");
 
             EmbeddedStore.Save(initial);
+            var savedStatus = EmbeddedStore.LoadWithStatus();
+            Assert(savedStatus.HasInventoryStreams && savedStatus.Generation == 1, "First save should create generation 1 stream");
             Assert(EmbeddedStore.ListBackups().Count == 0, "First save has no previous state to back up");
 
             var data = AddSampleSpool(new InventoryData(), "Alpha");
@@ -290,6 +297,136 @@ namespace NiasWorkshop.Tests
             Assert(spool.Brand == "Legacy" && spool.Quantity == 2, "Legacy spool fields should load");
             AssertSequence(spool.SpoolRemainings, 350, 350);
             Assert(spool.RemainingGrams == 350, "Legacy RemainingGrams should become per-spool default");
+        }
+
+        private static void BackupFileRoundTrip()
+        {
+            var path = Path.Combine(Path.GetTempPath(), "NiasWorkshop-test-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var data = new InventoryData();
+                data.Spools.Add(new Spool
+                {
+                    Brand = "Exported",
+                    Type = "PETG",
+                    Color = "Blue",
+                    Diameter = "1.75 mm",
+                    SpoolWeightGrams = 1000,
+                    Quantity = 2,
+                    RemainingGrams = 300,
+                    SpoolRemainings = [300, 900],
+                    PricePerSpool = 24.5m,
+                    Notes = "shelf A"
+                });
+                data.Nozzles.Add(new NozzleStock
+                {
+                    PrinterBrand = "Bambu Lab",
+                    System = "A1",
+                    Diameter = "0.4 mm",
+                    Material = "Hardened steel",
+                    Quantity = 3,
+                    PricePerUnit = 11.75m
+                });
+                data.ShoppingList.Add(new ShoppingItem
+                {
+                    Name = "Bambu Lab PLA Basic · Black",
+                    Category = "Filament",
+                    Brand = "Bambu Lab",
+                    Type = "PLA Basic",
+                    Color = "Black",
+                    Diameter = "1.75 mm",
+                    SpoolWeightGrams = 1000,
+                    Quantity = 2,
+                    Unit = "spools",
+                    PricePerSpool = 21.99m
+                });
+
+                EmbeddedStore.ExportBackupFile(data, path);
+                var text = File.ReadAllText(path);
+                Assert(text.IndexOf("NiasWorkshopInventoryBackup", StringComparison.Ordinal) >= 0, "Export should include format marker");
+                Assert(text.IndexOf("PricePerSpool", StringComparison.Ordinal) >= 0, "Export should include price fields");
+
+                var imported = EmbeddedStore.ImportBackupFile(path);
+                Assert(imported.Spools.Count == 1 && imported.Nozzles.Count == 1 && imported.ShoppingList.Count == 1,
+                    "Import should restore all item types");
+                Assert(imported.Spools[0].Brand == "Exported" && imported.Spools[0].PricePerSpool == 24.5m,
+                    "Spool fields should round-trip");
+                AssertSequence(imported.Spools[0].SpoolRemainings, 300, 900);
+                Assert(imported.Nozzles[0].Quantity == 3 && imported.Nozzles[0].PricePerUnit == 11.75m,
+                    "Nozzle fields should round-trip");
+                Assert(imported.ShoppingList[0].Quantity == 2 && imported.ShoppingList[0].PricePerSpool == 21.99m,
+                    "Shopping price fields should round-trip");
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        private static void InvalidBackupFiles()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "NiasWorkshop-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                var empty = Path.Combine(folder, "empty.json");
+                File.WriteAllText(empty, "");
+                AssertThrowsInvalid(empty, "empty file");
+
+                var badJson = Path.Combine(folder, "bad.json");
+                File.WriteAllText(badJson, "{not valid json");
+                AssertThrowsInvalid(badJson, "invalid JSON");
+
+                var plainInventory = Path.Combine(folder, "plain.json");
+                File.WriteAllText(plainInventory, "{\"Spools\":[],\"Nozzles\":[],\"ShoppingList\":[]}");
+                AssertThrowsInvalid(plainInventory, "plain inventory JSON");
+
+                var wrongVersion = Path.Combine(folder, "future.json");
+                File.WriteAllText(wrongVersion, "{\"Format\":\"NiasWorkshopInventoryBackup\",\"Version\":99,\"Data\":{\"Spools\":[]}}");
+                AssertThrowsInvalid(wrongVersion, "unsupported version");
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            }
+        }
+
+        private static void AssertThrowsInvalid(string path, string label)
+        {
+            try
+            {
+                EmbeddedStore.ImportBackupFile(path);
+            }
+            catch (InvalidDataException)
+            {
+                return;
+            }
+            throw new Exception("Expected InvalidDataException for " + label);
+        }
+
+        private static void MissingStreamWarning()
+        {
+            var remembered = new InventoryWarning.RememberedState
+            {
+                LastPath = @"C:\Old\NiasWorkshop.exe",
+                FilamentCount = 2,
+                NozzleCount = 1,
+                ShoppingCount = 0
+            };
+            var empty = new InventoryData();
+            Assert(InventoryWarning.ShouldWarn(false, empty, @"C:\New\NiasWorkshop.exe", remembered),
+                "Empty copied EXE should warn when last-known inventory was non-empty");
+            Assert(InventoryWarning.ShouldWarn(false, empty, @"C:\Old\NiasWorkshop.exe", remembered),
+                "Replaced EXE at remembered path should warn when streams are missing");
+            Assert(!InventoryWarning.ShouldWarn(true, empty, @"C:\New\NiasWorkshop.exe", remembered),
+                "EXE with inventory streams should not warn");
+            Assert(!InventoryWarning.ShouldWarn(false, AddSampleSpool(new InventoryData(), "Local"), @"C:\New\NiasWorkshop.exe", remembered),
+                "Non-empty current inventory should not warn");
+            Assert(!InventoryWarning.ShouldWarn(false, empty, @"C:\New\NiasWorkshop.exe", new InventoryWarning.RememberedState { LastPath = @"C:\Old\NiasWorkshop.exe" }),
+                "No remembered items should not warn");
+            remembered.LastWarningPath = @"C:\New\NiasWorkshop.exe";
+            Assert(!InventoryWarning.ShouldWarn(false, empty, @"C:\New\NiasWorkshop.exe", remembered),
+                "Same copied EXE should not repeat the warning");
         }
 
         private static void WriteAds(string path, string content)

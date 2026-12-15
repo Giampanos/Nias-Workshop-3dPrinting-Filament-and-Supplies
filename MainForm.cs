@@ -13,7 +13,7 @@ public sealed class MainForm : Form
 {
     private const double LowStockRemainingRatio = 0.2;
     private const int MaxUndoDepth = 20;
-    private InventoryData data = EmbeddedStore.Load();
+    private InventoryData data = new();
     private readonly TabControl mainTabs = new();
     private Button? undoButton;
     private readonly ToolTip tooltips = new();
@@ -56,6 +56,8 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
+        var loaded = EmbeddedStore.LoadWithStatus();
+        data = loaded.Data;
         Text = "Nias Workshop 3D Printing Filament & Supplies";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         MinimumSize = new Size(900, 600);
@@ -67,6 +69,37 @@ public sealed class MainForm : Form
         DoubleBuffered = true;
         BuildUi();
         RefreshViews();
+        Shown += (_, _) => CheckInventoryStreams(loaded);
+    }
+
+    private void CheckInventoryStreams(EmbeddedStore.LoadResult loaded)
+    {
+        if (loaded.HasInventoryStreams)
+        {
+            InventoryMemory.SaveRemembered(data, loaded.Generation);
+            return;
+        }
+        var currentPath = Application.ExecutablePath;
+        var remembered = InventoryMemory.Load();
+        if (remembered is null || !InventoryWarning.ShouldWarn(false, data, currentPath, remembered)) return;
+        InventoryMemory.SaveWarningShown(currentPath);
+
+        var parts = new List<string>();
+        if (remembered.FilamentCount > 0)
+            parts.Add(remembered.FilamentCount + (remembered.FilamentCount == 1 ? " filament entry" : " filament entries"));
+        if (remembered.NozzleCount > 0)
+            parts.Add(remembered.NozzleCount + (remembered.NozzleCount == 1 ? " nozzle entry" : " nozzle entries"));
+        if (remembered.ShoppingCount > 0)
+            parts.Add(remembered.ShoppingCount + (remembered.ShoppingCount == 1 ? " shopping item" : " shopping items"));
+        var summary = parts.Count > 0 ? string.Join(", ", parts) : "inventory data";
+
+        MessageBox.Show(this,
+            "This EXE currently has no attached inventory data.\n\n" +
+            $"Nias Workshop last saw inventory at:\n{remembered.LastPath}\n({summary})\n\n" +
+            "If you copied or replaced this EXE, Windows may have left its inventory data streams behind. " +
+            "Open the original EXE from that location, or use Import backup… on the Overview tab to restore a backup file you exported earlier.\n\n" +
+            "If this is a new empty inventory, you can ignore this message.",
+            "Inventory data not found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private void BuildUi()
@@ -195,6 +228,9 @@ public sealed class MainForm : Form
         var overviewToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(16, 10, 8, 4), BackColor = ink };
         overviewToolbar.Controls.Add(MakeButton("Export list", (_, _) => ExportOverviewList()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Backups…", (_, _) => OpenBackups()));
+        overviewToolbar.Controls.Add(MakeSecondaryButton("Export backup…", (_, _) => ExportBackupFile()));
+        overviewToolbar.Controls.Add(MakeSecondaryButton("Import backup…", (_, _) => ImportBackupFile()));
+        overviewToolbar.Controls.Add(MakeSecondaryButton("Add low-stock to list", (_, _) => AddLowStockToShoppingList()));
         overviewPage.Controls.Add(overviewList);
         overviewPage.Controls.Add(overviewToolbar);
 
@@ -406,11 +442,17 @@ public sealed class MainForm : Form
         if (shoppingItems.Count == 0)
             rows.Add(OverviewEmptyRow(string.IsNullOrWhiteSpace(searchBox.Text) ? "Your shopping list is empty" : "No shopping-list items match your search"));
         foreach (var item in shoppingItems)
+        {
+            var price = item.Category.Equals("Filament", StringComparison.OrdinalIgnoreCase) ? item.PricePerSpool : item.PricePerUnit;
+            var details = $"{item.Quantity} {item.Unit} needed";
+            if (price > 0) details += $"  ·  {price:0.00} each  ·  est. {price * item.Quantity:0.00}";
+            if (!string.IsNullOrWhiteSpace(item.Notes)) details += "  ·  " + item.Notes;
             rows.Add(MakeOverviewRow(item.Category.ToUpperInvariant(), item.Name,
-                $"{item.Unit} needed{(string.IsNullOrWhiteSpace(item.Notes) ? "" : "  ·  " + item.Notes)}",
+                details,
                 item.Quantity, quantity => UpdateShoppingQuantity(item, quantity),
                 () => EditShoppingItem(item), () => DeleteShoppingItem(item), $"shopping:{item.Id}",
                 "Bought", () => MarkShoppingPurchased(item)));
+        }
         ReplaceListRows(shoppingCards, rows);
     }
 
@@ -866,11 +908,26 @@ public sealed class MainForm : Form
                 SameText(s.Brand, updated.Brand) &&
                 SameText(s.Type, updated.Type) &&
                 SameText(s.Color, updated.Color) &&
-                SameText(s.Diameter, updated.Diameter));
-            if (duplicate is not null && MessageBox.Show(this,
-                    $"A matching filament already exists:\n\n{duplicate.Brand} {duplicate.Type} · {duplicate.Color} · {duplicate.Diameter}\nQuantity in stock: {duplicate.Quantity}\n\nAdd this as a separate entry anyway?",
-                    "Possible duplicate", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            data.Spools.Add(updated);
+                SameText(s.Diameter, updated.Diameter) &&
+                s.SpoolWeightGrams == updated.SpoolWeightGrams);
+            if (duplicate is not null)
+            {
+                var choice = MessageBox.Show(this,
+                    $"A matching filament already exists:\n\n{duplicate.Brand} {duplicate.Type} · {duplicate.Color} · {duplicate.Diameter} · {duplicate.SpoolWeightGrams:N0} g\nQuantity in stock: {duplicate.Quantity}\n\n" +
+                    "Yes = Merge into existing (add spools)\nNo = Add as a separate entry\nCancel = Go back",
+                    "Possible duplicate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+                if (choice == DialogResult.Cancel) return;
+                if (choice == DialogResult.Yes)
+                {
+                    SpoolInventory.Normalize(duplicate);
+                    duplicate.SpoolRemainings.AddRange(updated.SpoolRemainings);
+                    SpoolInventory.Sync(duplicate);
+                    if (duplicate.PricePerSpool <= 0m && updated.PricePerSpool > 0m)
+                        duplicate.PricePerSpool = updated.PricePerSpool;
+                }
+                else data.Spools.Add(updated);
+            }
+            else data.Spools.Add(updated);
         }
         else data.Spools[data.Spools.FindIndex(s => s.Id == existing.Id)] = updated;
         SaveAndRefreshFilament();
@@ -938,10 +995,22 @@ public sealed class MainForm : Form
                 SameText(n.System, updated.System) &&
                 SameText(n.Diameter, updated.Diameter) &&
                 SameText(n.Material, updated.Material));
-            if (duplicate is not null && MessageBox.Show(this,
-                    $"A matching nozzle already exists:\n\n{duplicate.PrinterBrand} {duplicate.System} · {duplicate.Diameter} · {duplicate.Material}\nQuantity in stock: {duplicate.Quantity}\n\nAdd this as a separate entry anyway?",
-                    "Possible duplicate", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            data.Nozzles.Add(updated);
+            if (duplicate is not null)
+            {
+                var choice = MessageBox.Show(this,
+                    $"A matching nozzle already exists:\n\n{duplicate.PrinterBrand} {duplicate.System} · {duplicate.Diameter} · {duplicate.Material}\nQuantity in stock: {duplicate.Quantity}\n\n" +
+                    "Yes = Merge into existing (add quantity)\nNo = Add as a separate entry\nCancel = Go back",
+                    "Possible duplicate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+                if (choice == DialogResult.Cancel) return;
+                if (choice == DialogResult.Yes)
+                {
+                    duplicate.Quantity += updated.Quantity;
+                    if (duplicate.PricePerUnit <= 0m && updated.PricePerUnit > 0m)
+                        duplicate.PricePerUnit = updated.PricePerUnit;
+                }
+                else data.Nozzles.Add(updated);
+            }
+            else data.Nozzles.Add(updated);
         }
         else data.Nozzles[data.Nozzles.FindIndex(n => n.Id == existing.Id)] = updated;
         SaveAndRefreshNozzles();
@@ -983,17 +1052,19 @@ public sealed class MainForm : Form
         var color = form.AddCombo("Filament color", colors, existing?.Category == "Filament" ? existing.Color : "Black");
         form.AddCombo("Filament diameter", ["1.75 mm", "2.85 mm", "3.00 mm"], existing?.Category == "Filament" ? existing.Diameter : "1.75 mm");
         form.AddNumber("Spool weight (grams)", existing?.Category == "Filament" ? existing.SpoolWeightGrams : 1000, 1, 100000);
+        form.AddMoney("Price per spool", existing?.Category == "Filament" ? existing.PricePerSpool : 0m, 0m, 1000000m);
 
         form.AddCombo("Printer brand", ["Bambu Lab", "Creality", "Prusa", "Anycubic", "Elegoo", "Flashforge", "QIDI", "Raise3D", "Voron / custom", "Other"], existing?.Category == "Nozzle" ? existing.Brand : "Bambu Lab");
         form.AddCombo("Nozzle system", ReferenceCatalog.NozzleSystems, existing?.Category == "Nozzle" ? existing.Type : "Bambu Lab A1");
         form.AddCombo("Nozzle diameter", ReferenceCatalog.NozzleDiameters, existing?.Category == "Nozzle" ? existing.Diameter : "0.4 mm");
         form.AddCombo("Nozzle material", ReferenceCatalog.NozzleMaterials, existing?.Category == "Nozzle" ? existing.Material : "Brass");
+        form.AddMoney("Price per nozzle", existing?.Category == "Nozzle" ? existing.PricePerUnit : 0m, 0m, 1000000m);
 
         form.AddNumber("Quantity needed", existing?.Quantity ?? 1, 1, 100000);
         form.AddText("Notes", existing?.Notes ?? "");
 
-        var filamentFields = new[] { "Filament brand", "Filament type", "Filament color", "Filament diameter", "Spool weight (grams)" };
-        var nozzleFields = new[] { "Printer brand", "Nozzle system", "Nozzle diameter", "Nozzle material" };
+        var filamentFields = new[] { "Filament brand", "Filament type", "Filament color", "Filament diameter", "Spool weight (grams)", "Price per spool" };
+        var nozzleFields = new[] { "Printer brand", "Nozzle system", "Nozzle diameter", "Nozzle material", "Price per nozzle" };
         void SetShoppingFields()
         {
             var isFilament = category.Text.Equals("Filament", StringComparison.OrdinalIgnoreCase);
@@ -1045,6 +1116,8 @@ public sealed class MainForm : Form
                 ? $"{itemBrand} {itemType} · {itemColor}"
                 : $"{itemBrand} {itemType} · {diameter} {material}",
             Quantity = form.Number("Quantity needed"),
+            PricePerSpool = isFilament ? form.Money("Price per spool") : 0m,
+            PricePerUnit = isFilament ? 0m : form.Money("Price per nozzle"),
             Unit = isFilament ? "spools" : "pcs",
             Notes = form.Value("Notes"),
             AddedAt = existing is null ? DateTime.UtcNow.ToString("O") : (existing.AddedAt ?? "")
@@ -1191,6 +1264,7 @@ public sealed class MainForm : Form
                 Quantity = quantity,
                 RemainingGrams = weight,
                 SpoolRemainings = Enumerable.Repeat(weight, quantity).ToList(),
+                PricePerSpool = Math.Max(0m, stored.PricePerSpool),
                 Notes = stored.Notes,
                 AddedAt = DateTime.UtcNow.ToString("O")
             };
@@ -1205,6 +1279,7 @@ public sealed class MainForm : Form
                 Diameter = string.IsNullOrWhiteSpace(stored.Diameter) ? "0.4 mm" : stored.Diameter.Trim(),
                 Material = string.IsNullOrWhiteSpace(stored.Material) ? "Brass" : stored.Material.Trim(),
                 Quantity = Math.Max(1, stored.Quantity),
+                PricePerUnit = Math.Max(0m, stored.PricePerUnit),
                 Notes = stored.Notes,
                 AddedAt = DateTime.UtcNow.ToString("O")
             };
@@ -1257,6 +1332,162 @@ public sealed class MainForm : Form
         RefreshViews();
         UpdateUndoButton();
         UpdateStatus("●  UNDID: " + entry.Label.ToUpperInvariant());
+    }
+
+    private void ExportBackupFile()
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Export inventory backup",
+            Filter = "Nias Workshop backup (*.json)|*.json|All files (*.*)|*.*",
+            DefaultExt = "json",
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = $"NiasWorkshop-backup-{DateTime.Now:yyyy-MM-dd-HHmm}.json",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            EmbeddedStore.ExportBackupFile(data, dialog.FileName);
+            UpdateStatus("●  BACKUP EXPORTED TO " + dialog.FileName);
+            MessageBox.Show(this, "Backup exported to:\n\n" + dialog.FileName +
+                "\n\nKeep this file safe. You can restore it later with Import backup… on the Overview tab.",
+                "Export backup", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Could not export the backup file.\n\n" + ex.Message,
+                "Export failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ImportBackupFile()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Import inventory backup",
+            Filter = "Nias Workshop backup (*.json)|*.json|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false,
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        InventoryData imported;
+        try
+        {
+            imported = EmbeddedStore.ImportBackupFile(dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Could not import the backup file.\n\n" + ex.Message,
+                "Import failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        if (MessageBox.Show(this,
+                $"Import “{Path.GetFileName(dialog.FileName)}”?\n\n{imported.Spools.Count} filament entries, {imported.Nozzles.Count} nozzle entries, {imported.ShoppingList.Count} shopping items.\n\nYour current inventory will be replaced. It is automatically backed up first, and you can also use Undo.",
+                "Import backup", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+
+        PushUndo("import backup file");
+        var previous = data;
+        data = imported;
+        if (!SaveDataOnly())
+        {
+            data = previous;
+            undoStack.RemoveAt(undoStack.Count - 1);
+            UpdateUndoButton();
+            return;
+        }
+        RefreshViews();
+        UpdateUndoButton();
+        UpdateStatus("●  BACKUP IMPORTED FROM FILE");
+    }
+
+    private void AddLowStockToShoppingList()
+    {
+        var added = new List<ShoppingItem>();
+        var alreadyOnList = 0;
+        foreach (var spool in data.Spools.Where(IsLowStock).OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color))
+        {
+            if (data.ShoppingList.Any(item =>
+                    item.Category.Equals("Filament", StringComparison.OrdinalIgnoreCase) &&
+                    SameText(item.Brand, spool.Brand) &&
+                    SameText(item.Type, spool.Type) &&
+                    SameText(item.Color, spool.Color) &&
+                    SameText(item.Diameter, spool.Diameter)))
+            {
+                alreadyOnList++;
+                continue;
+            }
+            var item = new ShoppingItem
+            {
+                Category = "Filament",
+                Brand = spool.Brand,
+                Type = spool.Type,
+                Color = spool.Color,
+                Diameter = spool.Diameter,
+                SpoolWeightGrams = spool.SpoolWeightGrams,
+                Name = $"{spool.Brand} {spool.Type} · {spool.Color}",
+                Quantity = 1,
+                PricePerSpool = spool.PricePerSpool,
+                PricePerUnit = 0m,
+                Unit = "spools",
+                AddedAt = DateTime.UtcNow.ToString("O")
+            };
+            data.ShoppingList.Add(item);
+            added.Add(item);
+        }
+        foreach (var nozzle in data.Nozzles.Where(IsLowStock).OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter))
+        {
+            if (data.ShoppingList.Any(item =>
+                    item.Category.Equals("Nozzle", StringComparison.OrdinalIgnoreCase) &&
+                    SameText(item.Brand, nozzle.PrinterBrand) &&
+                    SameText(item.Type, nozzle.System) &&
+                    SameText(item.Diameter, nozzle.Diameter) &&
+                    SameText(item.Material, nozzle.Material)))
+            {
+                alreadyOnList++;
+                continue;
+            }
+            var item = new ShoppingItem
+            {
+                Category = "Nozzle",
+                Brand = nozzle.PrinterBrand,
+                Type = nozzle.System,
+                Diameter = nozzle.Diameter,
+                Material = nozzle.Material,
+                SpoolWeightGrams = 0,
+                Name = $"{nozzle.PrinterBrand} {nozzle.System} · {nozzle.Diameter} {nozzle.Material}",
+                Quantity = 1,
+                PricePerSpool = 0m,
+                PricePerUnit = nozzle.PricePerUnit,
+                Unit = "pcs",
+                AddedAt = DateTime.UtcNow.ToString("O")
+            };
+            data.ShoppingList.Add(item);
+            added.Add(item);
+        }
+
+        if (added.Count == 0)
+        {
+            MessageBox.Show(this,
+                alreadyOnList > 0
+                    ? "All low-stock items are already on the shopping list."
+                    : "There are no low-stock items right now.",
+                "Low-stock items", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        if (!SaveDataOnly())
+        {
+            var addedIds = new HashSet<Guid>(added.Select(item => item.Id));
+            data.ShoppingList.RemoveAll(item => addedIds.Contains(item.Id));
+            return;
+        }
+        PopulateShoppingCards();
+        var summary = $"Added {added.Count} low-stock item{(added.Count == 1 ? "" : "s")} to the shopping list.";
+        if (alreadyOnList > 0)
+            summary += $" {alreadyOnList} item{(alreadyOnList == 1 ? " was" : "s were")} already on the list.";
+        MessageBox.Show(this, summary, "Low-stock items", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void OpenBackups()

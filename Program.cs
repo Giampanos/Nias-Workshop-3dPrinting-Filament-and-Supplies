@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 [assembly: AssemblyTitle("Nias Workshop 3D Printing Filament & Supplies")]
@@ -49,6 +50,8 @@ public sealed class ShoppingItem
     public string Material { get; set; } = "";
     public int SpoolWeightGrams { get; set; } = 1000;
     public int Quantity { get; set; } = 1;
+    public decimal PricePerSpool { get; set; }
+    public decimal PricePerUnit { get; set; }
     public string Unit { get; set; } = "pcs";
     public string Notes { get; set; } = "";
     public string AddedAt { get; set; } = "";
@@ -195,6 +198,9 @@ internal static class EmbeddedStore
     private const string StreamB = ":NiasInventoryB";
     private const string BackupStreamPrefix = ":NiasBackup";
     private const int BackupSlotCount = 10;
+    private const string BackupFileFormat = "NiasWorkshopInventoryBackup";
+    private const int BackupFileVersion = 1;
+    private const long MaxBackupFileBytes = 50L * 1024 * 1024;
     private static readonly JavaScriptSerializer Serializer = new() { MaxJsonLength = int.MaxValue };
     private static string Executable => Application.ExecutablePath;
 
@@ -206,13 +212,28 @@ internal static class EmbeddedStore
         public InventoryData Data { get; set; } = new();
     }
 
-    public static InventoryData Load()
+    internal sealed class LoadResult
+    {
+        public InventoryData Data { get; set; } = new();
+        public long Generation { get; set; }
+        public bool HasInventoryStreams { get; set; }
+    }
+
+    public static LoadResult LoadWithStatus()
     {
         var candidates = new[] { Read(StreamA), Read(StreamB) }.Where(x => x is not null).OrderByDescending(x => x!.Generation).ToList();
-        var data = candidates.FirstOrDefault()?.Data ?? new InventoryData();
+        var newest = candidates.FirstOrDefault();
+        var data = newest?.Data ?? new InventoryData();
         NormalizeInventory(data);
-        return data;
+        return new LoadResult
+        {
+            Data = data,
+            Generation = newest?.Generation ?? 0,
+            HasInventoryStreams = newest is not null
+        };
     }
+
+    public static InventoryData Load() => LoadWithStatus().Data;
 
     public static InventoryData Clone(InventoryData data)
     {
@@ -222,13 +243,71 @@ internal static class EmbeddedStore
         return clone;
     }
 
+    public static void ExportBackupFile(InventoryData data, string path)
+    {
+        var file = new BackupFile
+        {
+            Format = BackupFileFormat,
+            Version = BackupFileVersion,
+            ExportedAtUtc = DateTime.UtcNow.ToString("O"),
+            Data = Clone(data)
+        };
+        var json = Serializer.Serialize(file);
+        File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+
+    public static InventoryData ImportBackupFile(string path)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists) throw new FileNotFoundException("The backup file does not exist.", path);
+        if (info.Length > MaxBackupFileBytes)
+            throw new InvalidDataException("The backup file is too large to be a Nias Workshop inventory backup.");
+        if (info.Length == 0) throw new InvalidDataException("The backup file is empty.");
+
+        BackupFile? file;
+        try
+        {
+            var json = File.ReadAllText(path, Encoding.UTF8);
+            file = Serializer.Deserialize<BackupFile>(json);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidDataException("The selected file is not a readable Nias Workshop backup file.", ex);
+        }
+
+        if (file is null ||
+            !string.Equals(file.Format, BackupFileFormat, StringComparison.Ordinal) ||
+            file.Version != BackupFileVersion ||
+            file.Data is null)
+            throw new InvalidDataException("The selected file is not a Nias Workshop inventory backup.");
+
+        return Clone(file.Data);
+    }
+
     private static void NormalizeInventory(InventoryData data)
     {
         if (data.Spools is null) data.Spools = new List<Spool>();
+        else data.Spools = data.Spools.Where(s => s is not null).ToList();
         if (data.Nozzles is null) data.Nozzles = new List<NozzleStock>();
+        else data.Nozzles = data.Nozzles.Where(n => n is not null).ToList();
         if (data.ShoppingList is null) data.ShoppingList = new List<ShoppingItem>();
+        else data.ShoppingList = data.ShoppingList.Where(s => s is not null).ToList();
         foreach (var spool in data.Spools)
-            if (spool is not null) SpoolInventory.Normalize(spool);
+        {
+            spool.PricePerSpool = Math.Max(0m, spool.PricePerSpool);
+            SpoolInventory.Normalize(spool);
+        }
+        foreach (var nozzle in data.Nozzles)
+        {
+            nozzle.Quantity = Math.Max(0, nozzle.Quantity);
+            nozzle.PricePerUnit = Math.Max(0m, nozzle.PricePerUnit);
+        }
+        foreach (var item in data.ShoppingList)
+        {
+            item.Quantity = Math.Max(0, item.Quantity);
+            item.PricePerSpool = Math.Max(0m, item.PricePerSpool);
+            item.PricePerUnit = Math.Max(0m, item.PricePerUnit);
+        }
     }
 
     public static List<BackupItem> ListBackups()
@@ -344,6 +423,109 @@ internal static class EmbeddedStore
         public long Generation { get; set; }
         public string SavedAtUtc { get; set; } = "";
         public InventoryData Data { get; set; } = new();
+    }
+
+    private sealed class BackupFile
+    {
+        public string Format { get; set; } = "";
+        public int Version { get; set; }
+        public string ExportedAtUtc { get; set; } = "";
+        public InventoryData? Data { get; set; }
+    }
+}
+
+// Remembers where inventory was last seen so a copied/replaced EXE that lost its
+// NTFS alternate data streams can warn instead of silently starting empty.
+internal static class InventoryMemory
+{
+    private const string KeyPath = @"Software\NiasWorkshop";
+
+    public static InventoryWarning.RememberedState? Load()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(KeyPath, writable: false);
+            if (key is null) return null;
+            return new InventoryWarning.RememberedState
+            {
+                LastPath = key.GetValue("LastPath") as string ?? "",
+                Generation = ReadLong(key.GetValue("Generation")),
+                FilamentCount = ReadInt(key.GetValue("FilamentCount")),
+                NozzleCount = ReadInt(key.GetValue("NozzleCount")),
+                ShoppingCount = ReadInt(key.GetValue("ShoppingCount")),
+                LastWarningPath = key.GetValue("LastWarningPath") as string ?? ""
+            };
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    public static void SaveRemembered(InventoryData data, long generation)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(KeyPath);
+            if (key is null) return;
+            key.SetValue("LastPath", Application.ExecutablePath, RegistryValueKind.String);
+            key.SetValue("Generation", generation, RegistryValueKind.QWord);
+            key.SetValue("FilamentCount", data.Spools.Count, RegistryValueKind.DWord);
+            key.SetValue("NozzleCount", data.Nozzles.Count, RegistryValueKind.DWord);
+            key.SetValue("ShoppingCount", data.ShoppingList.Count, RegistryValueKind.DWord);
+            key.DeleteValue("LastWarningPath", throwOnMissingValue: false);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)
+        {
+        }
+    }
+
+    public static void SaveWarningShown(string path)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(KeyPath);
+            key?.SetValue("LastWarningPath", path, RegistryValueKind.String);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)
+        {
+        }
+    }
+
+    private static long ReadLong(object? value)
+    {
+        try { return value is null ? 0 : Convert.ToInt64(value, CultureInfo.InvariantCulture); }
+        catch (Exception) { return 0; }
+    }
+
+    private static int ReadInt(object? value)
+    {
+        try { return value is null ? 0 : Convert.ToInt32(value, CultureInfo.InvariantCulture); }
+        catch (Exception) { return 0; }
+    }
+}
+
+internal static class InventoryWarning
+{
+    internal sealed class RememberedState
+    {
+        public string LastPath { get; set; } = "";
+        public long Generation { get; set; }
+        public int FilamentCount { get; set; }
+        public int NozzleCount { get; set; }
+        public int ShoppingCount { get; set; }
+        public string LastWarningPath { get; set; } = "";
+    }
+
+    public static bool ShouldWarn(bool hasInventoryStreams, InventoryData data, string currentPath, RememberedState? remembered)
+    {
+        if (hasInventoryStreams) return false;
+        if (data.Spools.Count > 0 || data.Nozzles.Count > 0 || data.ShoppingList.Count > 0) return false;
+        if (remembered is null) return false;
+        var rememberedItems = remembered.FilamentCount + remembered.NozzleCount + remembered.ShoppingCount;
+        if (rememberedItems <= 0 || string.IsNullOrWhiteSpace(remembered.LastPath)) return false;
+        if (string.Equals(remembered.LastWarningPath, currentPath, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
     }
 }
 
