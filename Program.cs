@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -87,8 +88,18 @@ internal static class EmbeddedStore
 {
     private const string StreamA = ":NiasInventoryA";
     private const string StreamB = ":NiasInventoryB";
+    private const string BackupStreamPrefix = ":NiasBackup";
+    private const int BackupSlotCount = 10;
     private static readonly JavaScriptSerializer Serializer = new() { MaxJsonLength = int.MaxValue };
     private static string Executable => Application.ExecutablePath;
+
+    internal sealed class BackupItem
+    {
+        public int Slot { get; set; }
+        public long Generation { get; set; }
+        public DateTime? SavedAtUtc { get; set; }
+        public InventoryData Data { get; set; } = new();
+    }
 
     public static InventoryData Load()
     {
@@ -96,16 +107,86 @@ internal static class EmbeddedStore
         return candidates.FirstOrDefault()?.Data ?? new();
     }
 
+    public static InventoryData Clone(InventoryData data)
+    {
+        var json = Serializer.Serialize(data);
+        return Serializer.Deserialize<InventoryData>(json) ?? new InventoryData();
+    }
+
+    public static List<BackupItem> ListBackups()
+    {
+        var backups = new List<BackupItem>();
+        for (var slot = 0; slot < BackupSlotCount; slot++)
+        {
+            var stored = Read(BackupName(slot));
+            if (stored?.Data is null) continue;
+            DateTime? savedAt = null;
+            if (!string.IsNullOrWhiteSpace(stored.SavedAtUtc) &&
+                DateTime.TryParse(stored.SavedAtUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+                savedAt = parsed;
+            backups.Add(new BackupItem { Slot = slot, Generation = stored.Generation, SavedAtUtc = savedAt, Data = stored.Data });
+        }
+        return backups
+            .OrderByDescending(b => b.SavedAtUtc ?? DateTime.MinValue)
+            .ThenByDescending(b => b.Generation)
+            .ToList();
+    }
+
     public static void Save(InventoryData data)
     {
         var a = Read(StreamA);
         var b = Read(StreamB);
+        var previous = new[] { a, b }.Where(x => x is not null).OrderByDescending(x => x!.Generation).FirstOrDefault();
+        if (previous is not null) TryWriteBackup(previous);
+
         var generation = Math.Max(a?.Generation ?? 0, b?.Generation ?? 0) + 1;
         // Write the older/invalid slot, so an interrupted write leaves the newest slot intact.
         var target = a is null ? StreamA : b is null ? StreamB : a.Generation <= b.Generation ? StreamA : StreamB;
-        using var handle = OpenStream(Executable + target, write: true);
+        Write(target, new StoredInventory
+        {
+            Generation = generation,
+            SavedAtUtc = DateTime.UtcNow.ToString("O"),
+            Data = data
+        });
+    }
+
+    private static string BackupName(int slot) => BackupStreamPrefix + slot.ToString(CultureInfo.InvariantCulture);
+
+    private static void TryWriteBackup(StoredInventory previous)
+    {
+        try
+        {
+            if (previous.Data is null) return;
+            var slots = new StoredInventory?[BackupSlotCount];
+            for (var slot = 0; slot < BackupSlotCount; slot++)
+                slots[slot] = Read(BackupName(slot));
+
+            var target = Array.FindIndex(slots, item => item is null);
+            if (target < 0)
+            {
+                target = 0;
+                for (var slot = 1; slot < BackupSlotCount; slot++)
+                    if (slots[slot]!.Generation < slots[target]!.Generation)
+                        target = slot;
+            }
+
+            Write(BackupName(target), new StoredInventory
+            {
+                Generation = previous.Generation,
+                SavedAtUtc = string.IsNullOrWhiteSpace(previous.SavedAtUtc) ? DateTime.UtcNow.ToString("O") : previous.SavedAtUtc,
+                Data = previous.Data
+            });
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (ArgumentException) { }
+    }
+
+    private static void Write(string streamName, StoredInventory value)
+    {
+        using var handle = OpenStream(Executable + streamName, write: true);
         using var stream = new FileStream(handle, FileAccess.Write);
-        var json = Serializer.Serialize(new StoredInventory { Generation = generation, Data = data });
+        var json = Serializer.Serialize(value);
         var bytes = Encoding.UTF8.GetBytes(json);
         stream.Write(bytes, 0, bytes.Length);
         stream.Flush(flushToDisk: true);
@@ -143,6 +224,7 @@ internal static class EmbeddedStore
     private sealed class StoredInventory
     {
         public long Generation { get; set; }
+        public string SavedAtUtc { get; set; } = "";
         public InventoryData Data { get; set; } = new();
     }
 }

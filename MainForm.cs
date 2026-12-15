@@ -12,8 +12,12 @@ namespace NiasWorkshop;
 public sealed class MainForm : Form
 {
     private const double LowStockRemainingRatio = 0.2;
-    private readonly InventoryData data = EmbeddedStore.Load();
+    private const int MaxUndoDepth = 20;
+    private InventoryData data = EmbeddedStore.Load();
     private readonly TabControl mainTabs = new();
+    private Button? undoButton;
+    private readonly ToolTip tooltips = new();
+    private readonly List<UndoEntry> undoStack = new();
     private readonly TextBox searchBox = new();
     private readonly ComboBox sortCombo = new();
     private readonly ComboBox viewCombo = new();
@@ -43,6 +47,12 @@ public sealed class MainForm : Form
     private readonly Font fontRowButton = new("Segoe UI", 8);
     private readonly Font fontSection = new("Segoe UI", 9, FontStyle.Bold);
     private readonly Font fontEmpty = new("Segoe UI", 9);
+
+    private sealed class UndoEntry
+    {
+        public string Label { get; set; } = "";
+        public InventoryData Data { get; set; } = new();
+    }
 
     public MainForm()
     {
@@ -83,11 +93,17 @@ public sealed class MainForm : Form
         }
         contentHost.Controls.Add(mainTabs);
         var navigation = new Panel { Dock = DockStyle.Top, Height = 50, BackColor = ink, Padding = new Padding(12, 4, 12, 4) };
-        var primaryNavigation = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 430, BackColor = ink, WrapContents = false };
+        var primaryNavigation = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 540, BackColor = ink, WrapContents = false };
         var filamentTabButton = MakeTabButton("Filament", filamentPage);
         var nozzleTabButton = MakeTabButton("Nozzles", nozzlePage);
         var overviewTabButton = MakeTabButton("Overview", overviewPage);
         primaryNavigation.Controls.AddRange([filamentTabButton, nozzleTabButton, overviewTabButton]);
+        undoButton = MakeSecondaryButton("Undo", (_, _) => UndoLastAction());
+        undoButton.AutoSize = false;
+        undoButton.Size = new Size(86, 40);
+        undoButton.Margin = new Padding(12, 0, 5, 0);
+        undoButton.Enabled = false;
+        primaryNavigation.Controls.Add(undoButton);
         var shoppingTabButton = MakeTabButton("Shopping list", shoppingPage);
         shoppingTabButton.Dock = DockStyle.Right;
         navigation.Controls.Add(primaryNavigation);
@@ -178,6 +194,7 @@ public sealed class MainForm : Form
 
         var overviewToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(16, 10, 8, 4), BackColor = ink };
         overviewToolbar.Controls.Add(MakeButton("Export list", (_, _) => ExportOverviewList()));
+        overviewToolbar.Controls.Add(MakeSecondaryButton("Backups…", (_, _) => OpenBackups()));
         overviewPage.Controls.Add(overviewList);
         overviewPage.Controls.Add(overviewToolbar);
 
@@ -215,6 +232,7 @@ public sealed class MainForm : Form
         rootLayout.Controls.Add(contentHost, 0, 1);
         rootLayout.Controls.Add(status, 0, 2);
         Controls.Add(rootLayout);
+        UpdateUndoButton();
     }
 
     private Button MakeButton(string text, EventHandler click)
@@ -820,6 +838,7 @@ public sealed class MainForm : Form
     {
         if (MessageBox.Show(this, $"Delete {spool.Brand} {spool.Type} · {spool.Color} from inventory?", "Delete filament",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        PushUndo("delete filament");
         data.Spools.RemoveAll(s => s.Id == spool.Id);
         SaveAndRefreshFilament();
     }
@@ -880,6 +899,7 @@ public sealed class MainForm : Form
     {
         if (MessageBox.Show(this, $"Delete {nozzle.PrinterBrand} {nozzle.System} {nozzle.Diameter} from inventory?", "Delete nozzle",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        PushUndo("delete nozzle");
         data.Nozzles.RemoveAll(n => n.Id == nozzle.Id);
         SaveAndRefreshNozzles();
     }
@@ -986,6 +1006,7 @@ public sealed class MainForm : Form
     {
         if (MessageBox.Show(this, $"Remove “{item.Name}” from the shopping list?", "Delete shopping item",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        PushUndo("remove shopping item");
         data.ShoppingList.RemoveAll(s => s.Id == item.Id);
         SaveAndRefreshShopping();
     }
@@ -993,8 +1014,9 @@ public sealed class MainForm : Form
     private void ClearShoppingList()
     {
         if (data.ShoppingList.Count == 0) return;
-        if (MessageBox.Show(this, "Clear all items from the shopping list?\n\nThis cannot be undone.", "Clear shopping list",
+        if (MessageBox.Show(this, "Clear all items from the shopping list?\n\nYou can undo this with the Undo button or Ctrl+Z.", "Clear shopping list",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        PushUndo("clear shopping list");
         data.ShoppingList.Clear();
         SaveAndRefreshShopping();
     }
@@ -1034,6 +1056,7 @@ public sealed class MainForm : Form
         if (MessageBox.Show(this, $"Move “{stored.Name}” ({stored.Quantity} {stored.Unit}) into inventory?", "Mark as purchased",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
+        PushUndo("mark item purchased");
         Spool? addedSpool = null;
         NozzleStock? addedNozzle = null;
         if (stored.Category.Equals("Filament", StringComparison.OrdinalIgnoreCase))
@@ -1074,9 +1097,78 @@ public sealed class MainForm : Form
             if (addedSpool is not null) data.Spools.RemoveAll(s => s.Id == addedSpool.Id);
             if (addedNozzle is not null) data.Nozzles.RemoveAll(n => n.Id == addedNozzle.Id);
             data.ShoppingList.Add(stored);
+            undoStack.RemoveAt(undoStack.Count - 1);
+            UpdateUndoButton();
             return;
         }
         RefreshViews();
+    }
+
+    private void PushUndo(string label)
+    {
+        undoStack.Add(new UndoEntry { Label = label, Data = EmbeddedStore.Clone(data) });
+        if (undoStack.Count > MaxUndoDepth) undoStack.RemoveAt(0);
+        UpdateUndoButton();
+    }
+
+    private void UpdateUndoButton()
+    {
+        if (undoButton is null) return;
+        var canUndo = undoStack.Count > 0;
+        undoButton.Enabled = canUndo;
+        undoButton.ForeColor = canUndo ? text : Color.FromArgb(105, 105, 112);
+        tooltips.SetToolTip(undoButton, canUndo ? $"Undo {undoStack[undoStack.Count - 1].Label} (Ctrl+Z)" : "Nothing to undo");
+    }
+
+    private void UndoLastAction()
+    {
+        if (undoStack.Count == 0) return;
+        var index = undoStack.Count - 1;
+        var entry = undoStack[index];
+        undoStack.RemoveAt(index);
+        var current = data;
+        data = EmbeddedStore.Clone(entry.Data);
+        if (!SaveDataOnly())
+        {
+            data = current;
+            undoStack.Add(entry);
+            UpdateUndoButton();
+            return;
+        }
+        RefreshViews();
+        UpdateUndoButton();
+        UpdateStatus("●  UNDID: " + entry.Label.ToUpperInvariant());
+    }
+
+    private void OpenBackups()
+    {
+        var backups = EmbeddedStore.ListBackups();
+        if (backups.Count == 0)
+        {
+            MessageBox.Show(this, "No backups are available yet.\n\nA backup is created automatically before each save.", "Backups",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        using var form = new BackupForm(backups);
+        if (form.ShowDialog(this) != DialogResult.OK || form.SelectedBackup is null) return;
+        var chosen = form.SelectedBackup;
+        var when = chosen.SavedAtUtc.HasValue ? chosen.SavedAtUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : "an unknown time";
+        if (MessageBox.Show(this,
+                $"Restore the backup from {when}?\n\nYour current inventory will be replaced. It is automatically backed up first, and you can also use Undo.",
+                "Restore backup", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        PushUndo("restore backup");
+        var previous = data;
+        data = EmbeddedStore.Clone(chosen.Data);
+        if (!SaveDataOnly())
+        {
+            data = previous;
+            undoStack.RemoveAt(undoStack.Count - 1);
+            UpdateUndoButton();
+            return;
+        }
+        RefreshViews();
+        UpdateUndoButton();
+        UpdateStatus("●  BACKUP RESTORED");
     }
 
     private decimal CalculateInventoryValue()
@@ -1161,6 +1253,11 @@ public sealed class MainForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (keyData == (Keys.Control | Keys.Z) && !(ActiveControl is TextBoxBase) && !(ActiveControl is ComboBox))
+        {
+            UndoLastAction();
+            return true;
+        }
         if (keyData == (Keys.Control | Keys.F))
         {
             searchBox.Focus();
@@ -1333,4 +1430,111 @@ internal sealed class EntryForm : Form
     public string Value(string name) => fields[name] switch { ComboBox c => c.Text.Trim(), TextBox t => t.Text.Trim(), _ => "" };
     public int Number(string name) => fields[name] is NumericUpDown n ? (int)n.Value : 0;
     public decimal Money(string name) => fields[name] is NumericUpDown n ? n.Value : 0m;
+}
+
+internal sealed class BackupForm : Form
+{
+    private readonly ListView list = new();
+    public EmbeddedStore.BackupItem? SelectedBackup { get; private set; }
+
+    public BackupForm(List<EmbeddedStore.BackupItem> backups)
+    {
+        Text = "Inventory backups";
+        Width = 590;
+        Height = 400;
+        MinimumSize = new Size(520, 320);
+        StartPosition = FormStartPosition.CenterParent;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MinimizeBox = false;
+        MaximizeBox = false;
+        BackColor = Color.FromArgb(12, 12, 13);
+        ForeColor = Color.FromArgb(246, 246, 247);
+        Font = new Font("Segoe UI", 9);
+
+        var heading = new Label
+        {
+            Text = "Choose a backup to restore. The current inventory is backed up first.",
+            Dock = DockStyle.Top,
+            Height = 48,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(16, 0, 16, 0),
+            ForeColor = Color.FromArgb(157, 157, 163),
+            BackColor = Color.FromArgb(23, 23, 25)
+        };
+        list.Dock = DockStyle.Fill;
+        list.View = View.Details;
+        list.FullRowSelect = true;
+        list.HideSelection = false;
+        list.MultiSelect = false;
+        list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
+        list.BackColor = Color.FromArgb(39, 39, 42);
+        list.ForeColor = Color.FromArgb(246, 246, 247);
+        list.BorderStyle = BorderStyle.FixedSingle;
+        list.Columns.Add("Saved", 190);
+        list.Columns.Add("Filament", 80, HorizontalAlignment.Right);
+        list.Columns.Add("Nozzles", 80, HorizontalAlignment.Right);
+        list.Columns.Add("Shopping", 80, HorizontalAlignment.Right);
+        list.Columns.Add("Generation", 80, HorizontalAlignment.Right);
+        foreach (var backup in backups)
+        {
+            var savedText = backup.SavedAtUtc.HasValue
+                ? backup.SavedAtUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
+                : "Unknown date";
+            var item = new ListViewItem(savedText) { Tag = backup };
+            item.SubItems.Add((backup.Data.Spools?.Count ?? 0).ToString());
+            item.SubItems.Add((backup.Data.Nozzles?.Count ?? 0).ToString());
+            item.SubItems.Add((backup.Data.ShoppingList?.Count ?? 0).ToString());
+            item.SubItems.Add(backup.Generation.ToString());
+            list.Items.Add(item);
+        }
+        if (list.Items.Count > 0) list.Items[0].Selected = true;
+        list.DoubleClick += (_, _) => AcceptSelection();
+
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 58,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(8),
+            BackColor = Color.FromArgb(23, 23, 25)
+        };
+        var restore = new Button
+        {
+            Text = "Restore selected",
+            Size = new Size(130, 36),
+            BackColor = Color.FromArgb(247, 247, 248),
+            ForeColor = Color.FromArgb(12, 12, 13),
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold)
+        };
+        restore.FlatAppearance.BorderSize = 0;
+        MainForm.MakeRounded(restore, 18);
+        restore.Click += (_, _) => AcceptSelection();
+        var cancel = new Button
+        {
+            Text = "Cancel",
+            DialogResult = DialogResult.Cancel,
+            Size = new Size(90, 36),
+            BackColor = Color.FromArgb(39, 39, 42),
+            ForeColor = Color.FromArgb(246, 246, 247),
+            FlatStyle = FlatStyle.Flat
+        };
+        cancel.FlatAppearance.BorderColor = Color.FromArgb(58, 58, 62);
+        MainForm.MakeRounded(cancel, 18);
+        buttons.Controls.Add(restore);
+        buttons.Controls.Add(cancel);
+        Controls.Add(list);
+        Controls.Add(heading);
+        Controls.Add(buttons);
+        AcceptButton = restore;
+        CancelButton = cancel;
+    }
+
+    private void AcceptSelection()
+    {
+        if (list.SelectedItems.Count == 0 || list.SelectedItems[0].Tag is not EmbeddedStore.BackupItem backup) return;
+        SelectedBackup = backup;
+        DialogResult = DialogResult.OK;
+        Close();
+    }
 }
