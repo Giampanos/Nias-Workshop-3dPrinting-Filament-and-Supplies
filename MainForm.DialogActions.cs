@@ -91,6 +91,7 @@ public sealed partial class MainForm
         PushUndo("import backup file");
         var previous = data;
         data = imported;
+        HistoryOperations.RecordRestore(data, $"Imported backup file: {Path.GetFileName(dialog.FileName)}");
         if (!SaveDataOnly())
         {
             data = previous;
@@ -122,6 +123,7 @@ public sealed partial class MainForm
         PushUndo("restore backup");
         var previous = data;
         data = BackupOperations.PrepareRestore(chosen);
+        HistoryOperations.RecordRestore(data, $"Restored built-in backup from {when}");
         if (!SaveDataOnly())
         {
             data = previous;

@@ -14,7 +14,7 @@ internal sealed class EntryForm : Form
     private readonly Dictionary<string, int> fieldRows = new();
     private int row;
 
-    public EntryForm(string title)
+    public EntryForm(string title, string saveText = "Save")
     {
         Text = title; Width = 430; Height = 600; StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog; MinimizeBox = false; MaximizeBox = false;
@@ -24,7 +24,7 @@ internal sealed class EntryForm : Form
         table.BackColor = BackColor;
         Controls.Add(table);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 58, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8), BackColor = Color.FromArgb(23, 23, 25) };
-        var save = new Button { Text = "Save", DialogResult = DialogResult.OK, Size = new Size(100, 36), BackColor = Color.FromArgb(247, 247, 248), ForeColor = Color.FromArgb(12, 12, 13), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+        var save = new Button { Text = saveText, DialogResult = DialogResult.OK, Size = new Size(100, 36), BackColor = Color.FromArgb(247, 247, 248), ForeColor = Color.FromArgb(12, 12, 13), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9, FontStyle.Bold) };
         save.FlatAppearance.BorderSize = 0;
         MainForm.MakeRounded(save, 18);
         var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Size = new Size(90, 36), BackColor = Color.FromArgb(39, 39, 42), ForeColor = Color.FromArgb(246, 246, 247), FlatStyle = FlatStyle.Flat };

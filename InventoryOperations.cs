@@ -9,6 +9,23 @@ internal sealed class ShoppingPurchaseResult
     public ShoppingItem? PurchasedItem { get; set; }
     public Spool? AddedSpool { get; set; }
     public NozzleStock? AddedNozzle { get; set; }
+    public HistoryEvent? HistoryEvent { get; set; }
+}
+
+internal sealed class FilamentUseResult
+{
+    public Spool? Spool { get; set; }
+    public int SpoolIndex { get; set; }
+    public int GramsUsed { get; set; }
+    public HistoryEvent? HistoryEvent { get; set; }
+}
+
+internal sealed class SpoolFinishResult
+{
+    public Spool? Spool { get; set; }
+    public int SpoolIndex { get; set; }
+    public int RemainingGrams { get; set; }
+    public HistoryEvent? HistoryEvent { get; set; }
 }
 
 internal sealed class LowStockAddResult
@@ -115,6 +132,7 @@ internal static class InventoryOperations
             data.Nozzles.Add(result.AddedNozzle);
         }
         data.ShoppingList.RemoveAll(s => s.Id == stored.Id);
+        result.HistoryEvent = HistoryOperations.RecordPurchase(data, result, timestamp);
         return result;
     }
 
@@ -124,6 +142,47 @@ internal static class InventoryOperations
         if (result.AddedNozzle is not null) data.Nozzles.RemoveAll(n => n.Id == result.AddedNozzle.Id);
         if (result.PurchasedItem is not null && data.ShoppingList.All(s => s.Id != result.PurchasedItem.Id))
             data.ShoppingList.Add(result.PurchasedItem);
+        if (result.HistoryEvent is not null && data.History is not null)
+            data.History.RemoveAll(entry => entry.Id == result.HistoryEvent.Id);
+    }
+
+    public static FilamentUseResult? RecordFilamentUse(InventoryData data, Guid spoolId, int spoolIndex, int grams, DateTime? timestamp = null)
+    {
+        var spool = data.Spools.FirstOrDefault(s => s.Id == spoolId);
+        if (spool is null) return null;
+        SpoolInventory.Normalize(spool);
+        if (spool.SpoolRemainings.Count == 0 || grams <= 0) return null;
+        if (spoolIndex < 0 || spoolIndex >= spool.SpoolRemainings.Count) spoolIndex = 0;
+        var before = spool.SpoolRemainings[spoolIndex];
+        if (before <= 0) return null;
+        var actualUsed = Math.Min(before, grams);
+        SpoolInventory.Consume(spool, spoolIndex, actualUsed);
+        var entry = HistoryOperations.RecordUsed(data, spool, actualUsed, spoolIndex, timestamp);
+        return new FilamentUseResult
+        {
+            Spool = spool,
+            SpoolIndex = spoolIndex,
+            GramsUsed = actualUsed,
+            HistoryEvent = entry
+        };
+    }
+
+    public static SpoolFinishResult? FinishSpoolAt(InventoryData data, Guid spoolId, int spoolIndex, DateTime? timestamp = null)
+    {
+        var spool = data.Spools.FirstOrDefault(s => s.Id == spoolId);
+        if (spool is null) return null;
+        SpoolInventory.Normalize(spool);
+        if (spoolIndex < 0 || spoolIndex >= spool.SpoolRemainings.Count) return null;
+        var remaining = spool.SpoolRemainings[spoolIndex];
+        if (!SpoolInventory.FinishAt(spool, spoolIndex)) return null;
+        var entry = HistoryOperations.RecordSpoolFinished(data, spool, remaining, spoolIndex, timestamp);
+        return new SpoolFinishResult
+        {
+            Spool = spool,
+            SpoolIndex = spoolIndex,
+            RemainingGrams = remaining,
+            HistoryEvent = entry
+        };
     }
 
     public static LowStockAddResult AddLowStockToShoppingList(InventoryData data, LowStockSettings settings, DateTime? timestamp = null)

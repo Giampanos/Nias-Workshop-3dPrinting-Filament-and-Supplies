@@ -69,13 +69,26 @@ internal static class SpoolInventory
         Sync(spool);
     }
 
-    public static bool FinishOpen(Spool spool)
+    public static bool FinishOpen(Spool spool) => FinishAt(spool, 0);
+
+    public static bool FinishAt(Spool spool, int spoolIndex)
     {
         Normalize(spool);
-        if (spool.SpoolRemainings.Count == 0) return false;
-        spool.SpoolRemainings.RemoveAt(0);
+        if (spoolIndex < 0 || spoolIndex >= spool.SpoolRemainings.Count) return false;
+        spool.SpoolRemainings.RemoveAt(spoolIndex);
         Sync(spool);
         return true;
+    }
+
+    public static void ApplyExplicitEdit(Spool spool, IEnumerable<int> remainingGrams, int spoolWeightGrams)
+    {
+        Normalize(spool);
+        var weight = spoolWeightGrams > 0 ? spoolWeightGrams : 1000;
+        spool.SpoolWeightGrams = weight;
+        spool.SpoolRemainings = (remainingGrams ?? Enumerable.Empty<int>())
+            .Select(grams => Math.Max(0, Math.Min(grams, weight)))
+            .ToList();
+        Sync(spool);
     }
 
     public static void ApplyEdit(Spool spool, int quantity, int remainingInputGrams, int spoolWeightGrams)

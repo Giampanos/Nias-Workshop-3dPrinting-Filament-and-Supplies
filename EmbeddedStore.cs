@@ -114,6 +114,9 @@ internal static class EmbeddedStore
         else data.Nozzles = data.Nozzles.Where(n => n is not null).ToList();
         if (data.ShoppingList is null) data.ShoppingList = new List<ShoppingItem>();
         else data.ShoppingList = data.ShoppingList.Where(s => s is not null).ToList();
+        if (data.History is null) data.History = new List<HistoryEvent>();
+        else data.History = data.History.Where(h => h is not null).ToList();
+        HistoryOperations.Normalize(data.History);
         foreach (var spool in data.Spools)
         {
             spool.PricePerSpool = Math.Max(0m, spool.PricePerSpool);

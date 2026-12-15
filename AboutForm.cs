@@ -41,8 +41,8 @@ internal sealed class AboutForm : Form
                 "Version: " + AppInfo.VersionText() + Environment.NewLine +
                 "Build: " + AppInfo.BuildDateText() + Environment.NewLine +
                 "Runtime: " + AppInfo.RuntimeText() + Environment.NewLine + Environment.NewLine +
-                "Inventory is stored inside this EXE in NTFS alternate data streams, with 10 rotating backup streams. " +
-                "No automatic sidecar files are created." + Environment.NewLine + Environment.NewLine +
+                "Inventory and the bounded usage history (latest 500 events) are stored inside this EXE in NTFS " +
+                "alternate data streams, with 10 rotating backup streams. No automatic sidecar files are created." + Environment.NewLine + Environment.NewLine +
                 "A small last-known summary (EXE path and item counts, no inventory contents) is remembered in " +
                 @"HKCU\Software\NiasWorkshop for missing-stream warnings. Low-stock thresholds are also stored there.",
             Location = new Point(24, 84),

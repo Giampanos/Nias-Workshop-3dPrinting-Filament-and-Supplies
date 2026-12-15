@@ -41,6 +41,7 @@
     <Compile Include="EmbeddedStore.cs" />
     <Compile Include="EntryForm.cs" />
     <Compile Include="ExportService.cs" />
+    <Compile Include="HistoryOperations.cs" />
     <Compile Include="InventoryOperations.cs" />
     <Compile Include="MainForm.cs" />
     <Compile Include="MainForm.DialogActions.cs" />
@@ -51,6 +52,7 @@
     <Compile Include="Program.cs" />
     <Compile Include="ReferenceCatalog.cs" />
     <Compile Include="Settings.cs" />
+    <Compile Include="SpoolEditForm.cs" />
     <Compile Include="SpoolInventory.cs" />
   </ItemGroup>
   <ItemGroup>

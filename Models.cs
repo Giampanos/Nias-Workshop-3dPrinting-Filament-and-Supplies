@@ -8,6 +8,23 @@ public sealed class InventoryData
     public List<Spool> Spools { get; set; } = [];
     public List<NozzleStock> Nozzles { get; set; } = [];
     public List<ShoppingItem> ShoppingList { get; set; } = [];
+    public List<HistoryEvent> History { get; set; } = [];
+}
+
+public sealed class HistoryEvent
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string TimestampUtc { get; set; } = "";
+    public string EventType { get; set; } = "";
+    public string Category { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public string Brand { get; set; } = "";
+    public string Type { get; set; } = "";
+    public string Color { get; set; } = "";
+    public int Grams { get; set; }
+    public int Quantity { get; set; }
+    public decimal Amount { get; set; }
+    public string Notes { get; set; } = "";
 }
 
 public sealed class ShoppingItem

@@ -27,6 +27,7 @@ namespace NiasWorkshop.Tests
             Run("SpoolInventory.ApplyEdit preserves other spools", ApplyEditExistingSpool);
             Run("SpoolInventory.ApplyEdit adds and trims spools", ApplyEditQuantityChanges);
             Run("SpoolInventory.ApplyEdit clamps weight changes", ApplyEditWeightChange);
+            Run("SpoolInventory.ApplyExplicitEdit and FinishAt", ExplicitSpoolEditing);
             Run("EmbeddedStore save, backups and clone", StoreSaveBackupsAndClone);
             Run("EmbeddedStore backup ring retention", BackupRingRetention);
             Run("EmbeddedStore legacy ADS compatibility", LegacyAdsCompatibility);
@@ -37,6 +38,8 @@ namespace NiasWorkshop.Tests
             Run("InventoryOperations duplicate filament/nozzle merge", DuplicateMerging);
             Run("LowStockSettings configurable thresholds", ConfigurableLowStock);
             Run("InventoryOperations add low-stock to shopping list", AddLowStockToShoppingList);
+            Run("InventoryOperations usage history events", UsageHistoryEvents);
+            Run("HistoryOperations monthly insights and event cap", HistoryInsightsAndBound);
             Run("ExportService text, CSV and shopping list", ExportFormats);
             Run("AppInfo version and runtime metadata", AppInfoMetadata);
             Run("InventoryWarning missing-stream detection", MissingStreamWarning);
@@ -211,6 +214,25 @@ namespace NiasWorkshop.Tests
             Assert(spool.RemainingGrams == 500, "Remaining input should clamp to spool weight");
         }
 
+        private static void ExplicitSpoolEditing()
+        {
+            var spool = NewSpool(2, 200, 800);
+            SpoolInventory.ApplyExplicitEdit(spool, new[] { 650, 400 }, 1000);
+            AssertSequence(spool.SpoolRemainings, 400, 650);
+            Assert(spool.Quantity == 2 && spool.RemainingGrams == 400, "Explicit editing should preserve each entered spool value");
+
+            SpoolInventory.ApplyExplicitEdit(spool, new[] { 1200, -5, 300 }, 1000);
+            AssertSequence(spool.SpoolRemainings, 0, 300, 1000);
+            Assert(spool.Quantity == 3, "Explicit editing should clamp values and update quantity");
+
+            var finish = NewSpool(3, 200, 800, 1000);
+            Assert(SpoolInventory.FinishAt(finish, 1), "FinishAt should remove the selected spool");
+            AssertSequence(finish.SpoolRemainings, 200, 1000);
+            Assert(!SpoolInventory.FinishAt(finish, 99) && !SpoolInventory.FinishAt(finish, -1),
+                "Out-of-range spool finish should fail without changing inventory");
+            AssertSequence(finish.SpoolRemainings, 200, 1000);
+        }
+
         private static InventoryData AddSampleSpool(InventoryData data, string brand)
         {
             data.Spools.Add(new Spool
@@ -243,6 +265,7 @@ namespace NiasWorkshop.Tests
             Assert(EmbeddedStore.ListBackups().Count == 0, "First save has no previous state to back up");
 
             var data = AddSampleSpool(new InventoryData(), "Alpha");
+            HistoryOperations.RecordRestore(data, "Stored history");
             EmbeddedStore.Save(data);
             var backups = EmbeddedStore.ListBackups();
             Assert(backups.Count == 1, "Second save should create one backup");
@@ -260,10 +283,14 @@ namespace NiasWorkshop.Tests
 
             var loaded = EmbeddedStore.Load();
             Assert(loaded.Spools.Count == 1 && loaded.Nozzles.Count == 1, "Latest generation should load two item types");
+            Assert(loaded.History.Count == 1 && loaded.History[0].Summary == "Stored history",
+                "History events should persist in the EXE inventory stream");
             var clone = EmbeddedStore.Clone(loaded);
             clone.Spools[0].Brand = "Changed";
             clone.Spools[0].SpoolRemainings[0] = 1;
+            clone.History[0].Summary = "Changed event";
             Assert(loaded.Spools[0].Brand == "Alpha" && loaded.Spools[0].SpoolRemainings[0] == 400, "Clone must be independent");
+            Assert(loaded.History[0].Summary == "Stored history", "Clone history must be independent");
         }
 
         private static void BackupRingRetention()
@@ -347,6 +374,14 @@ namespace NiasWorkshop.Tests
                     Unit = "spools",
                     PricePerSpool = 21.99m
                 });
+                data.History.Add(new HistoryEvent
+                {
+                    TimestampUtc = "2026-12-15T10:00:00.0000000Z",
+                    EventType = HistoryOperations.TypeRestore,
+                    Category = "Backup",
+                    Summary = "Before export",
+                    Quantity = 1
+                });
 
                 EmbeddedStore.ExportBackupFile(data, path);
                 var text = File.ReadAllText(path);
@@ -363,6 +398,8 @@ namespace NiasWorkshop.Tests
                     "Nozzle fields should round-trip");
                 Assert(imported.ShoppingList[0].Quantity == 2 && imported.ShoppingList[0].PricePerSpool == 21.99m,
                     "Shopping price fields should round-trip");
+                Assert(imported.History.Count == 1 && imported.History[0].Summary == "Before export",
+                    "Usage history should round-trip through backup files");
             }
             finally
             {
@@ -747,6 +784,146 @@ namespace NiasWorkshop.Tests
             Assert(addedIds.All(id => data.ShoppingList.All(i => i.Id != id)), "Removing added items should roll back the low-stock action");
         }
 
+        private static void UsageHistoryEvents()
+        {
+            var data = new InventoryData();
+            var spool = new Spool
+            {
+                Brand = "HistBrand",
+                Type = "PETG",
+                Color = "Blue",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                SpoolRemainings = [300, 900],
+                PricePerSpool = 20m
+            };
+            SpoolInventory.Sync(spool);
+            data.Spools.Add(spool);
+            var nov = new DateTime(2026, 11, 10, 10, 0, 0, DateTimeKind.Utc);
+            var dec1 = new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc);
+            var dec15 = new DateTime(2026, 12, 15, 11, 0, 0, DateTimeKind.Utc);
+
+            var use = InventoryOperations.RecordFilamentUse(data, spool.Id, 1, 1200, nov);
+            Assert(use?.GramsUsed == 900, "Usage should clamp to the selected spool's remaining grams");
+            AssertSequence(spool.SpoolRemainings, 0, 300);
+            Assert(data.History.Count == 1, "Usage should record one history event");
+            var usedEvent = data.History[0];
+            Assert(usedEvent.EventType == HistoryOperations.TypeUsed && usedEvent.Grams == 900 &&
+                   usedEvent.Brand == "HistBrand" && usedEvent.TimestampUtc == nov.ToString("O"),
+                "Used event should capture spool details, grams and timestamp");
+            Assert(usedEvent.Summary.IndexOf("HistBrand", StringComparison.Ordinal) >= 0,
+                "Used event summary should mention the filament");
+            Assert(InventoryOperations.RecordFilamentUse(data, spool.Id, 0, 0, nov) is null,
+                "Zero usage should not record an event");
+            Assert(InventoryOperations.RecordFilamentUse(data, Guid.NewGuid(), 0, 5, nov) is null,
+                "Unknown spool should not record usage");
+
+            var finish = InventoryOperations.FinishSpoolAt(data, spool.Id, 1, dec1);
+            Assert(finish?.RemainingGrams == 300 && spool.Quantity == 1, "FinishSpoolAt should record remaining grams and remove the selected spool");
+            Assert(data.History.Count == 2 && data.History[1].EventType == HistoryOperations.TypeSpoolFinished &&
+                   data.History[1].Grams == 300, "Finished spool event should be recorded");
+            Assert(InventoryOperations.FinishSpoolAt(data, spool.Id, 5, dec1) is null,
+                "Invalid spool selection should not finish or record an event");
+
+            data.ShoppingList.Add(new ShoppingItem
+            {
+                Name = "Bambu Lab PLA Basic · Black",
+                Category = "Filament",
+                Brand = "Bambu Lab",
+                Type = "PLA Basic",
+                Color = "Black",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                Quantity = 2,
+                PricePerSpool = 21.5m,
+                Unit = "spools"
+            });
+            var itemId = data.ShoppingList[0].Id;
+            var purchase = InventoryOperations.ConvertShoppingItemToInventory(data, itemId, dec15);
+            Assert(purchase?.HistoryEvent is not null && data.History.Count == 3,
+                "Purchase conversion should record a purchase event");
+            var purchaseEvent = data.History[2];
+            Assert(purchaseEvent.EventType == HistoryOperations.TypePurchase && purchaseEvent.Quantity == 2 &&
+                   purchaseEvent.Amount == 43.0m && purchaseEvent.Category == "Filament",
+                "Purchase event should capture quantity, amount and category");
+            Assert(purchaseEvent.Summary.IndexOf("Purchased 2 spools", StringComparison.Ordinal) >= 0,
+                "Purchase summary should mention quantity and spools");
+
+            InventoryOperations.UndoShoppingPurchase(data, purchase!);
+            Assert(data.History.Count == 2 && data.History.All(e => e.EventType != HistoryOperations.TypePurchase),
+                "Undo purchase should remove its history event");
+
+            var restore = HistoryOperations.RecordRestore(data, "Restored built-in backup from test", dec15);
+            Assert(data.History.Count == 3 && restore.EventType == HistoryOperations.TypeRestore &&
+                   restore.Summary.IndexOf("Restored", StringComparison.Ordinal) >= 0,
+                "Restore should record a restore event");
+
+            var clone = EmbeddedStore.Clone(data);
+            clone.History[0].Grams = 1;
+            Assert(data.History[0].Grams == 900, "Cloned history events must be independent of the original");
+        }
+
+        private static void HistoryInsightsAndBound()
+        {
+            var data = new InventoryData();
+            void AddEvent(string type, int month, int day, int grams = 0, int quantity = 0, decimal amount = 0m, string summary = "")
+            {
+                var timestamp = new DateTime(2026, month, day, 12, 0, 0, DateTimeKind.Utc);
+                HistoryOperations.Add(data, new HistoryEvent
+                {
+                    TimestampUtc = HistoryOperations.FormatTimestamp(timestamp),
+                    EventType = type,
+                    Grams = grams,
+                    Quantity = quantity,
+                    Amount = amount,
+                    Summary = summary
+                });
+            }
+            AddEvent(HistoryOperations.TypeUsed, 11, 5, grams: 500, quantity: 1);
+            AddEvent(HistoryOperations.TypeUsed, 11, 15, grams: 300, quantity: 1);
+            AddEvent(HistoryOperations.TypeUsed, 12, 3, grams: 700, quantity: 1);
+            AddEvent(HistoryOperations.TypePurchase, 11, 20, quantity: 1, amount: 10.50m);
+            AddEvent(HistoryOperations.TypePurchase, 12, 4, quantity: 2, amount: 25.25m, summary: "Purchase Dec");
+            AddEvent(HistoryOperations.TypeSpoolFinished, 12, 10, grams: 120, quantity: 1, summary: "Finished HistBrand");
+            AddEvent(HistoryOperations.TypeRestore, 12, 11, quantity: 1, summary: "Restored test backup");
+
+            var usage = HistoryOperations.FilamentUsageByMonth(data);
+            Assert(usage.Count == 2 && usage[0].Month == "2026-12" && usage[0].Grams == 700 && usage[0].Events == 1 &&
+                   usage[1].Month == "2026-11" && usage[1].Grams == 800 && usage[1].Events == 2,
+                "Monthly filament usage should sum grams and sort newest month first");
+            var spend = HistoryOperations.SpendByMonth(data);
+            Assert(spend.Count == 2 && spend[0].Month == "2026-12" && spend[0].Amount == 25.25m && spend[0].Purchases == 1 &&
+                   spend[1].Month == "2026-11" && spend[1].Amount == 10.50m && spend[1].Purchases == 1,
+                "Monthly spend should sum purchase amounts and sort newest month first");
+            Assert(HistoryOperations.TotalFilamentUsed(data) == 1500, "Total filament used should sum all usage events");
+            Assert(HistoryOperations.TotalPurchaseSpend(data) == 35.75m && HistoryOperations.PurchaseCount(data) == 2,
+                "Total purchase spend and count should include all purchase events");
+
+            var finished = HistoryOperations.RecentFinishedSpools(data, 10);
+            Assert(finished.Count == 1 && finished[0].Summary == "Finished HistBrand",
+                "Recently finished spools should list finished spool events");
+            var recent = HistoryOperations.RecentEvents(data, 2);
+            Assert(recent.Count == 2 && recent[0].EventType == HistoryOperations.TypeRestore &&
+                   recent[1].EventType == HistoryOperations.TypeSpoolFinished,
+                "Recent events should be newest first and respect the limit");
+
+            var bounded = new InventoryData();
+            for (var i = 0; i < HistoryOperations.MaxEvents + 5; i++)
+            {
+                HistoryOperations.Add(bounded, new HistoryEvent
+                {
+                    TimestampUtc = HistoryOperations.FormatTimestamp(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(i)),
+                    EventType = HistoryOperations.TypeUsed,
+                    Grams = 1,
+                    Quantity = 1,
+                    Summary = "Event " + i
+                });
+            }
+            Assert(bounded.History.Count == HistoryOperations.MaxEvents, "History should be bounded to the maximum event count");
+            Assert(bounded.History[0].Summary == "Event 5" && bounded.History[bounded.History.Count - 1].Summary == "Event " + (HistoryOperations.MaxEvents + 4),
+                "History cap should drop the oldest events first");
+        }
+
         private static void ExportFormats()
         {
             var data = new InventoryData();
@@ -822,7 +999,7 @@ namespace NiasWorkshop.Tests
 
         private static void AppInfoMetadata()
         {
-            Assert(AppInfo.VersionText().IndexOf("1.1.0", StringComparison.Ordinal) >= 0,
+            Assert(AppInfo.VersionText().IndexOf("1.2.0", StringComparison.Ordinal) >= 0,
                 "Version text should include the app version, got " + AppInfo.VersionText());
             Assert(AppInfo.RuntimeText().IndexOf(".NET Framework 4.8", StringComparison.Ordinal) >= 0,
                 "Runtime text should mention the target framework");

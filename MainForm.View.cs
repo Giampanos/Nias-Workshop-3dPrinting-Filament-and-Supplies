@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -14,6 +15,7 @@ public sealed partial class MainForm
         PopulateNozzleCards(nozzleCards);
         PopulateOverviewList();
         PopulateShoppingCards();
+        PopulateHistoryCards();
         UpdateStatus();
     }
 
@@ -90,6 +92,121 @@ public sealed partial class MainForm
                 "Bought", () => MarkShoppingPurchased(item)));
         }
         ReplaceListRows(shoppingCards, rows);
+    }
+
+    private void PopulateHistoryCards()
+    {
+        var rows = new List<Control> { SectionHeading("HISTORY INSIGHTS") };
+        var usageByMonth = HistoryOperations.FilamentUsageByMonth(data);
+        var currentMonth = DateTime.UtcNow.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var currentMonthSummary = usageByMonth.FirstOrDefault(month => month.Month == currentMonth);
+        var currentGrams = currentMonthSummary?.Grams ?? 0;
+        var currentEvents = currentMonthSummary?.Events ?? 0;
+        rows.Add(MakeHistoryRow("FILAMENT",
+            $"{HistoryOperations.TotalFilamentUsed(data):N0} g used in total",
+            $"{currentMonth}: {currentGrams:N0} g across {currentEvents} use event{(currentEvents == 1 ? "" : "s")}"));
+        var purchaseCount = HistoryOperations.PurchaseCount(data);
+        rows.Add(MakeHistoryRow("SPEND",
+            $"{HistoryOperations.TotalPurchaseSpend(data):0.00} recorded purchase spend",
+            $"{purchaseCount} purchase event{(purchaseCount == 1 ? "" : "s")} in history"));
+
+        rows.Add(SectionHeading("FILAMENT USED PER MONTH"));
+        if (usageByMonth.Count == 0) rows.Add(OverviewEmptyRow("No filament usage events recorded yet"));
+        foreach (var month in usageByMonth.Take(12))
+            rows.Add(MakeHistoryRow("USAGE", month.Month,
+                $"{month.Grams:N0} g  ·  {month.Events} use event{(month.Events == 1 ? "" : "s")}"));
+
+        var spendByMonth = HistoryOperations.SpendByMonth(data);
+        rows.Add(SectionHeading("SPEND HISTORY"));
+        if (spendByMonth.Count == 0) rows.Add(OverviewEmptyRow("No purchase events recorded yet"));
+        foreach (var month in spendByMonth.Take(12))
+            rows.Add(MakeHistoryRow("SPEND", month.Month,
+                $"{month.Amount:0.00}  ·  {month.Purchases} purchase event{(month.Purchases == 1 ? "" : "s")}"));
+
+        rows.Add(SectionHeading("RECENTLY FINISHED SPOOLS"));
+        var finished = HistoryOperations.RecentFinishedSpools(data, 10);
+        if (finished.Count == 0) rows.Add(OverviewEmptyRow("No finished spools recorded yet"));
+        foreach (var entry in finished)
+            rows.Add(MakeHistoryRow("FINISHED", entry.Summary, HistoryDetails(entry)));
+
+        rows.Add(SectionHeading("RECENT ACTIVITY"));
+        var recent = HistoryOperations.RecentEvents(data, 30);
+        if (recent.Count == 0) rows.Add(OverviewEmptyRow("No history events recorded yet"));
+        foreach (var entry in recent)
+            rows.Add(MakeHistoryRow(HistoryEventLabel(entry.EventType), entry.Summary, HistoryDetails(entry)));
+        ReplaceListRows(historyCards, rows);
+    }
+
+    private static string HistoryEventLabel(string? eventType) => (eventType ?? "").Trim().ToUpperInvariant() switch
+    {
+        "SPOOLFINISHED" => "FINISHED",
+        var other => other.Length == 0 ? "EVENT" : other
+    };
+
+    private static string HistoryDetails(HistoryEvent entry)
+    {
+        var timestamp = HistoryOperations.ParseTimestampUtc(entry.TimestampUtc);
+        var when = timestamp.HasValue ? timestamp.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "Unknown time";
+        var details = when;
+        if (string.Equals(entry.EventType, HistoryOperations.TypeUsed, StringComparison.OrdinalIgnoreCase))
+            details += $"  ·  {entry.Grams:N0} g";
+        else if (string.Equals(entry.EventType, HistoryOperations.TypeSpoolFinished, StringComparison.OrdinalIgnoreCase))
+            details += $"  ·  remaining {entry.Grams:N0} g";
+        else if (string.Equals(entry.EventType, HistoryOperations.TypePurchase, StringComparison.OrdinalIgnoreCase))
+            details += $"  ·  qty {entry.Quantity}  ·  {entry.Amount:0.00}";
+        if (!string.IsNullOrWhiteSpace(entry.Notes)) details += "  ·  " + entry.Notes;
+        return details;
+    }
+
+    private Control MakeHistoryRow(string category, string title, string details)
+    {
+        var row = new Panel
+        {
+            Width = Math.Max(700, ClientSize.Width - 90),
+            Height = 68,
+            BackColor = ink,
+            Margin = new Padding(4, 0, 4, 0),
+            Tag = "history"
+        };
+        row.Paint += (_, e) =>
+        {
+            using var pen = new Pen(line);
+            e.Graphics.DrawLine(pen, 0, row.Height - 1, row.Width, row.Height - 1);
+        };
+        var categoryLabel = new Label
+        {
+            Text = category,
+            Location = new Point(12, 5),
+            Size = new Size(100, 58),
+            ForeColor = green,
+            Font = fontEyebrow,
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        var titleLabel = new Label
+        {
+            Text = title,
+            Location = new Point(122, 3),
+            Size = new Size(Math.Max(140, row.Width - 154), 26),
+            ForeColor = text,
+            Font = fontRowTitle,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true,
+            UseCompatibleTextRendering = true
+        };
+        var detailsLabel = new Label
+        {
+            Text = details,
+            Location = new Point(122, 29),
+            Size = new Size(Math.Max(140, row.Width - 154), 22),
+            ForeColor = muted,
+            Font = fontRowDetail,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true,
+            UseCompatibleTextRendering = true,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+        };
+        row.Controls.AddRange([categoryLabel, titleLabel, detailsLabel]);
+        return row;
     }
 
     private bool MatchesSearch(params string?[] values) =>
@@ -403,13 +520,23 @@ public sealed partial class MainForm
             control.Width = width;
             if (control is Panel row)
             {
-                var shift = row.Tag is int value ? value : 0;
-                foreach (Control child in row.Controls)
+                if (row.Tag is int value)
                 {
-                    if (child is Label label && (label.Location.Y == 3 || label.Location.Y == 29))
-                        label.Width = Math.Max(140, row.Width - 390 - shift);
-                    else if (child is Panel bar && Equals(bar.Tag, "progress"))
-                        bar.Width = Math.Min(220, Math.Max(80, row.Width - 390 - shift));
+                    foreach (Control child in row.Controls)
+                    {
+                        if (child is Label label && (label.Location.Y == 3 || label.Location.Y == 29))
+                            label.Width = Math.Max(140, row.Width - 390 - value);
+                        else if (child is Panel bar && Equals(bar.Tag, "progress"))
+                            bar.Width = Math.Min(220, Math.Max(80, row.Width - 390 - value));
+                    }
+                }
+                else
+                {
+                    foreach (Control child in row.Controls)
+                    {
+                        if (child is Label label && (label.Location.Y == 3 || label.Location.Y == 29))
+                            label.Width = Math.Max(140, row.Width - 154);
+                    }
                 }
             }
         }

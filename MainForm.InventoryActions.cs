@@ -9,6 +9,7 @@ public sealed partial class MainForm
 {
     private void AddForActiveTab()
     {
+        if (mainTabs.SelectedTab == historyPage) return;
         if (mainTabs.SelectedTab == nozzlePage) AddNozzle();
         else if (mainTabs.SelectedTab == shoppingPage) AddShoppingItem();
         else AddSpool();
@@ -16,62 +17,25 @@ public sealed partial class MainForm
 
     private void AddSpool(Spool? existing = null)
     {
-        var selectedBrand = existing?.Brand ?? "Other";
-        var typeOptions = ReferenceCatalog.TypesForBrand(selectedBrand).ToList();
-        var colorOptions = ReferenceCatalog.ColorsForBrand(selectedBrand).ToList();
-        if (existing is not null && !typeOptions.Contains(existing.Type, StringComparer.OrdinalIgnoreCase)) typeOptions.Add(existing.Type);
-        if (existing is not null && !colorOptions.Contains(existing.Color, StringComparer.OrdinalIgnoreCase)) colorOptions.Add(existing.Color);
-        using var form = new EntryForm(existing is null ? "Add filament to inventory" : "Edit filament");
-        var brand = form.AddCombo("Brand", ReferenceCatalog.FilamentBrands, selectedBrand);
-        var type = form.AddCombo("Filament type", typeOptions, existing?.Type ?? ReferenceCatalog.DefaultTypeForBrand(selectedBrand));
-        var color = form.AddCombo("Color", colorOptions, existing?.Color ?? "Black");
-        brand.TextChanged += (_, _) =>
-        {
-            // Avoid rebuilding the type and color lists on every keystroke.
-            if (!ReferenceCatalog.FilamentBrands.Contains(brand.Text, StringComparer.OrdinalIgnoreCase) &&
-                !string.Equals(brand.Text, "Other", StringComparison.OrdinalIgnoreCase)) return;
-            var availableTypes = ReferenceCatalog.TypesForBrand(brand.Text);
-            var keepType = availableTypes.Contains(type.Text, StringComparer.OrdinalIgnoreCase) ? type.Text : ReferenceCatalog.DefaultTypeForBrand(brand.Text);
-            type.BeginUpdate();
-            type.Items.Clear();
-            type.Items.AddRange(availableTypes.Cast<object>().ToArray());
-            type.Text = keepType;
-            type.EndUpdate();
-
-            var availableColors = ReferenceCatalog.ColorsForBrand(brand.Text);
-            var keepColor = availableColors.Contains(color.Text, StringComparer.OrdinalIgnoreCase) ? color.Text : availableColors[0];
-            color.BeginUpdate();
-            color.Items.Clear();
-            color.Items.AddRange(availableColors.Cast<object>().ToArray());
-            color.Text = keepColor;
-            color.EndUpdate();
-        };
-        form.AddCombo("Filament diameter", ["1.75 mm", "2.85 mm", "3.00 mm"], existing?.Diameter ?? "1.75 mm");
-        form.AddNumber("Spool weight (grams)", existing?.SpoolWeightGrams ?? 1000, 1, 100000);
-        form.AddNumber("Spool count", existing?.Quantity ?? 1, 0, 100000);
-        form.AddNumber("Remaining grams per spool", existing is null ? 1000 : SpoolInventory.OpenRemaining(existing), 0, 100000);
-        form.AddMoney("Price per spool", existing?.PricePerSpool ?? 0m, 0m, 1000000m);
-        form.AddText("Notes", existing?.Notes ?? "");
+        using var form = new SpoolEditForm(existing);
         if (form.ShowDialog(this) != DialogResult.OK) return;
         var updated = new Spool
         {
             Id = existing?.Id ?? Guid.NewGuid(),
-            Brand = form.Value("Brand"),
-            Type = form.Value("Filament type"),
-            Color = form.Value("Color"),
-            Diameter = form.Value("Filament diameter"),
-            PricePerSpool = form.Money("Price per spool"),
-            Notes = form.Value("Notes"),
-            AddedAt = existing is null ? DateTime.UtcNow.ToString("O") : (existing.AddedAt ?? ""),
-            SpoolRemainings = existing?.SpoolRemainings?.ToList() ?? new List<int>()
+            Brand = form.BrandValue,
+            Type = form.TypeValue,
+            Color = form.ColorValue,
+            Diameter = form.DiameterValue,
+            PricePerSpool = form.PricePerSpool,
+            Notes = form.NotesValue,
+            AddedAt = existing is null ? DateTime.UtcNow.ToString("O") : (existing.AddedAt ?? "")
         };
-        SpoolInventory.ApplyEdit(updated,
-            form.Number("Spool count"),
-            form.Number("Remaining grams per spool"),
-            form.Number("Spool weight (grams)"));
+        SpoolInventory.ApplyExplicitEdit(updated, form.SpoolRemainings, form.SpoolWeightGrams);
         if (existing is null)
         {
             var duplicate = InventoryOperations.FindDuplicateSpool(data, updated);
+            var label = "add filament";
+            Action mutation;
             if (duplicate is not null)
             {
                 var choice = MessageBox.Show(this,
@@ -79,13 +43,27 @@ public sealed partial class MainForm
                     "Yes = Merge into existing (add spools)\nNo = Add as a separate entry\nCancel = Go back",
                     "Possible duplicate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
                 if (choice == DialogResult.Cancel) return;
-                if (choice == DialogResult.Yes) InventoryOperations.MergeSpool(duplicate, updated);
-                else data.Spools.Add(updated);
+                if (choice == DialogResult.Yes)
+                {
+                    label = "merge filament";
+                    mutation = () => InventoryOperations.MergeSpool(duplicate, updated);
+                }
+                else
+                {
+                    mutation = () => data.Spools.Add(updated);
+                }
             }
-            else data.Spools.Add(updated);
+            else
+            {
+                mutation = () => data.Spools.Add(updated);
+            }
+            if (!CommitWithUndo(label, mutation)) return;
         }
-        else data.Spools[data.Spools.FindIndex(s => s.Id == existing.Id)] = updated;
-        SaveAndRefreshFilament();
+        else
+        {
+            if (!CommitWithUndo("edit filament", () => data.Spools[data.Spools.FindIndex(s => s.Id == existing.Id)] = updated)) return;
+        }
+        RefreshFilamentViews();
     }
 
     private void EditSpool(Spool spool) => AddSpool(spool);
@@ -94,30 +72,17 @@ public sealed partial class MainForm
     {
         if (MessageBox.Show(this, $"Delete {spool.Brand} {spool.Type} · {spool.Color} from inventory?", "Delete filament",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        PushUndo("delete filament");
-        data.Spools.RemoveAll(s => s.Id == spool.Id);
-        SaveAndRefreshFilament();
+        if (!CommitWithUndo("delete filament", () => data.Spools.RemoveAll(s => s.Id == spool.Id))) return;
+        RefreshFilamentViews();
     }
 
     private void UpdateSpoolQuantity(Spool spool, int quantity)
     {
         var stored = data.Spools.FirstOrDefault(s => s.Id == spool.Id);
         if (stored is null) return;
-        var previousQuantity = stored.Quantity;
-        var previousRemaining = stored.RemainingGrams;
-        var previousList = stored.SpoolRemainings.ToList();
-        SpoolInventory.SetQuantity(stored, quantity);
-        if (!SaveDataOnly())
-        {
-            stored.Quantity = previousQuantity;
-            stored.RemainingGrams = previousRemaining;
-            stored.SpoolRemainings = previousList;
-            SyncQuantityDropdowns($"spool:{spool.Id}", previousQuantity);
-            return;
-        }
+        if (!CommitWithUndo("change filament quantity", () => SpoolInventory.SetQuantity(stored, quantity))) return;
         SyncQuantityDropdowns($"spool:{spool.Id}", stored.Quantity);
-        if (quantity == 0 || previousQuantity == 0 || viewCombo.SelectedIndex == 1 || sortCombo.SelectedIndex is 2 or 3)
-            RefreshFilamentViews();
+        RefreshFilamentViews();
     }
 
     private void AddNozzle(NozzleStock? existing = null)
@@ -146,6 +111,8 @@ public sealed partial class MainForm
         if (existing is null)
         {
             var duplicate = InventoryOperations.FindDuplicateNozzle(data, updated);
+            var label = "add nozzle";
+            Action mutation;
             if (duplicate is not null)
             {
                 var choice = MessageBox.Show(this,
@@ -153,13 +120,27 @@ public sealed partial class MainForm
                     "Yes = Merge into existing (add quantity)\nNo = Add as a separate entry\nCancel = Go back",
                     "Possible duplicate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
                 if (choice == DialogResult.Cancel) return;
-                if (choice == DialogResult.Yes) InventoryOperations.MergeNozzle(duplicate, updated);
-                else data.Nozzles.Add(updated);
+                if (choice == DialogResult.Yes)
+                {
+                    label = "merge nozzle";
+                    mutation = () => InventoryOperations.MergeNozzle(duplicate, updated);
+                }
+                else
+                {
+                    mutation = () => data.Nozzles.Add(updated);
+                }
             }
-            else data.Nozzles.Add(updated);
+            else
+            {
+                mutation = () => data.Nozzles.Add(updated);
+            }
+            if (!CommitWithUndo(label, mutation)) return;
         }
-        else data.Nozzles[data.Nozzles.FindIndex(n => n.Id == existing.Id)] = updated;
-        SaveAndRefreshNozzles();
+        else
+        {
+            if (!CommitWithUndo("edit nozzle", () => data.Nozzles[data.Nozzles.FindIndex(n => n.Id == existing.Id)] = updated)) return;
+        }
+        RefreshNozzleViews();
     }
 
     private void EditNozzle(NozzleStock nozzle) => AddNozzle(nozzle);
@@ -168,20 +149,17 @@ public sealed partial class MainForm
     {
         if (MessageBox.Show(this, $"Delete {nozzle.PrinterBrand} {nozzle.System} {nozzle.Diameter} from inventory?", "Delete nozzle",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        PushUndo("delete nozzle");
-        data.Nozzles.RemoveAll(n => n.Id == nozzle.Id);
-        SaveAndRefreshNozzles();
+        if (!CommitWithUndo("delete nozzle", () => data.Nozzles.RemoveAll(n => n.Id == nozzle.Id))) return;
+        RefreshNozzleViews();
     }
 
     private void UpdateNozzleQuantity(NozzleStock nozzle, int quantity)
     {
         var stored = data.Nozzles.FirstOrDefault(n => n.Id == nozzle.Id);
         if (stored is null) return;
-        stored.Quantity = quantity;
-        if (!SaveDataOnly()) return;
+        if (!CommitWithUndo("change nozzle quantity", () => stored.Quantity = quantity)) return;
         SyncQuantityDropdowns($"nozzle:{nozzle.Id}", quantity);
-        if (quantity == 0 || viewCombo.SelectedIndex == 1 || sortCombo.SelectedIndex is 2 or 3)
-            RefreshNozzleViews();
+        RefreshNozzleViews();
     }
 
     private void AddShoppingItem(ShoppingItem? existing = null)
@@ -268,9 +246,15 @@ public sealed partial class MainForm
             Notes = form.Value("Notes"),
             AddedAt = existing is null ? DateTime.UtcNow.ToString("O") : (existing.AddedAt ?? "")
         };
-        if (existing is null) data.ShoppingList.Add(updated);
-        else data.ShoppingList[data.ShoppingList.FindIndex(s => s.Id == existing.Id)] = updated;
-        SaveAndRefreshShopping();
+        if (existing is null)
+        {
+            if (!CommitWithUndo("add shopping item", () => data.ShoppingList.Add(updated))) return;
+        }
+        else
+        {
+            if (!CommitWithUndo("edit shopping item", () => data.ShoppingList[data.ShoppingList.FindIndex(s => s.Id == existing.Id)] = updated)) return;
+        }
+        PopulateShoppingCards();
     }
 
     private void EditShoppingItem(ShoppingItem item) => AddShoppingItem(item);
@@ -279,9 +263,8 @@ public sealed partial class MainForm
     {
         if (MessageBox.Show(this, $"Remove “{item.Name}” from the shopping list?", "Delete shopping item",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        PushUndo("remove shopping item");
-        data.ShoppingList.RemoveAll(s => s.Id == item.Id);
-        SaveAndRefreshShopping();
+        if (!CommitWithUndo("remove shopping item", () => data.ShoppingList.RemoveAll(s => s.Id == item.Id))) return;
+        PopulateShoppingCards();
     }
 
     private void ClearShoppingList()
@@ -289,18 +272,17 @@ public sealed partial class MainForm
         if (data.ShoppingList.Count == 0) return;
         if (MessageBox.Show(this, "Clear all items from the shopping list?\n\nYou can undo this with the Undo button or Ctrl+Z.", "Clear shopping list",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        PushUndo("clear shopping list");
-        data.ShoppingList.Clear();
-        SaveAndRefreshShopping();
+        if (!CommitWithUndo("clear shopping list", () => data.ShoppingList.Clear())) return;
+        PopulateShoppingCards();
     }
 
     private void UpdateShoppingQuantity(ShoppingItem item, int quantity)
     {
         var stored = data.ShoppingList.FirstOrDefault(s => s.Id == item.Id);
         if (stored is null) return;
-        stored.Quantity = quantity;
-        if (!SaveDataOnly()) return;
+        if (!CommitWithUndo("change shopping quantity", () => stored.Quantity = quantity)) return;
         SyncQuantityDropdowns($"shopping:{item.Id}", quantity);
+        PopulateShoppingCards();
     }
 
     private void UseFilament(Spool spool)
@@ -324,6 +306,7 @@ public sealed partial class MainForm
                 .ToList();
             spoolChoice = form.AddCombo("Spool to use", choices, choices[0]);
             spoolChoice.DropDownStyle = ComboBoxStyle.DropDownList;
+            spoolChoice.SelectedIndex = 0;
         }
         form.AddNumber("Grams used", Math.Min(100, active), 0, 1000000);
         if (form.ShowDialog(this) != DialogResult.OK) return;
@@ -338,18 +321,11 @@ public sealed partial class MainForm
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        PushUndo("use filament");
-        var previous = stored.SpoolRemainings.ToList();
-        SpoolInventory.Consume(stored, spoolIndex, used);
-        if (!SaveDataOnly())
-        {
-            stored.SpoolRemainings = previous;
-            SpoolInventory.Sync(stored);
-            undoStack.RemoveAt(undoStack.Count - 1);
-            UpdateUndoButton();
-            return;
-        }
-        RefreshFilamentViews();
+        FilamentUseResult? useResult = null;
+        if (!CommitWithUndo("use filament", () => useResult = InventoryOperations.RecordFilamentUse(data, stored.Id, spoolIndex, used))) return;
+        RefreshViews();
+        if (useResult is not null)
+            UpdateStatus($"●  USED {useResult.GramsUsed:N0} g OF FILAMENT");
     }
 
     private void FinishSpool(Spool spool)
@@ -359,30 +335,37 @@ public sealed partial class MainForm
         SpoolInventory.Normalize(stored);
         if (stored.SpoolRemainings.Count == 0)
         {
-            MessageBox.Show(this, "There is no open spool to finish for this filament.", "Finish spool",
+            MessageBox.Show(this, "There is no spool to finish for this filament.", "Finish spool",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        var open = stored.SpoolRemainings[0];
+        var spoolIndex = 0;
+        if (stored.SpoolRemainings.Count > 1)
+        {
+            var choices = stored.SpoolRemainings
+                .Select((grams, index) => $"Spool {index + 1} — {grams:N0} g" + (index == 0 ? " (open)" : ""))
+                .ToList();
+            using var choiceForm = new EntryForm("Finish spool", "Finish");
+            var choice = choiceForm.AddCombo("Spool to finish", choices, choices[0]);
+            choice.DropDownStyle = ComboBoxStyle.DropDownList;
+            choice.SelectedIndex = 0;
+            if (choiceForm.ShowDialog(this) != DialogResult.OK) return;
+            spoolIndex = choice.SelectedIndex;
+            if (spoolIndex < 0 || spoolIndex >= stored.SpoolRemainings.Count) return;
+        }
+        var remaining = stored.SpoolRemainings[spoolIndex];
         var remainingCount = stored.SpoolRemainings.Count - 1;
         var detail = remainingCount == 0
             ? "This removes the last spool from inventory."
             : $"{remainingCount} other spool(s) will remain in inventory.";
-        if (MessageBox.Show(this, $"Finish the open spool ({open:N0} g remaining)?\n\n{detail}\n\nYou can undo this with the Undo button or Ctrl+Z.",
+        if (MessageBox.Show(this, $"Finish spool {spoolIndex + 1} ({remaining:N0} g remaining)?\n\n{detail}\n\nYou can undo this with the Undo button or Ctrl+Z.",
                 "Finish spool", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
 
-        PushUndo("finish spool");
-        var previous = stored.SpoolRemainings.ToList();
-        SpoolInventory.FinishOpen(stored);
-        if (!SaveDataOnly())
-        {
-            stored.SpoolRemainings = previous;
-            SpoolInventory.Sync(stored);
-            undoStack.RemoveAt(undoStack.Count - 1);
-            UpdateUndoButton();
-            return;
-        }
-        RefreshFilamentViews();
+        SpoolFinishResult? finishResult = null;
+        if (!CommitWithUndo("finish spool", () => finishResult = InventoryOperations.FinishSpoolAt(data, stored.Id, spoolIndex))) return;
+        RefreshViews();
+        if (finishResult is not null)
+            UpdateStatus($"●  FINISHED SPOOL ({finishResult.RemainingGrams:N0} g REMAINING)");
     }
 
     private void MarkShoppingPurchased(ShoppingItem item)
@@ -392,29 +375,18 @@ public sealed partial class MainForm
         if (MessageBox.Show(this, $"Move “{stored.Name}” ({stored.Quantity} {stored.Unit}) into inventory?", "Mark as purchased",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
-        PushUndo("mark item purchased");
-        var result = InventoryOperations.ConvertShoppingItemToInventory(data, stored.Id);
-        if (result is null)
-        {
-            undoStack.RemoveAt(undoStack.Count - 1);
-            UpdateUndoButton();
-            return;
-        }
-        if (!SaveDataOnly())
-        {
-            InventoryOperations.UndoShoppingPurchase(data, result);
-            undoStack.RemoveAt(undoStack.Count - 1);
-            UpdateUndoButton();
-            return;
-        }
+        if (!CommitWithUndo("mark item purchased", () => InventoryOperations.ConvertShoppingItemToInventory(data, stored.Id))) return;
         RefreshViews();
     }
 
     private void AddLowStockToShoppingList()
     {
+        PushUndo("add low-stock items");
         var result = InventoryOperations.AddLowStockToShoppingList(data, settings);
         if (result.Added.Count == 0)
         {
+            undoStack.RemoveAt(undoStack.Count - 1);
+            UpdateUndoButton();
             MessageBox.Show(this,
                 result.AlreadyOnList > 0
                     ? "All low-stock items are already on the shopping list."
@@ -424,9 +396,13 @@ public sealed partial class MainForm
         }
         if (!SaveDataOnly())
         {
-            InventoryOperations.RemoveShoppingItems(data, result.Added);
+            data = EmbeddedStore.Clone(undoStack[undoStack.Count - 1].Data);
+            undoStack.RemoveAt(undoStack.Count - 1);
+            UpdateUndoButton();
+            RefreshViews();
             return;
         }
+        UpdateUndoButton();
         PopulateShoppingCards();
         var summary = $"Added {result.Added.Count} low-stock item{(result.Added.Count == 1 ? "" : "s")} to the shopping list.";
         if (result.AlreadyOnList > 0)

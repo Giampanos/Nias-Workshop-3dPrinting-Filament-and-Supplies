@@ -24,10 +24,12 @@ public sealed partial class MainForm : Form
     private readonly TabPage filamentPage = new("Filament");
     private readonly TabPage nozzlePage = new("Nozzles");
     private readonly TabPage shoppingPage = new("Shopping list");
+    private readonly TabPage historyPage = new("History");
     private readonly FlowLayoutPanel filamentCards = new();
     private readonly FlowLayoutPanel nozzleCards = new();
     private readonly FlowLayoutPanel overviewList = new();
     private readonly FlowLayoutPanel shoppingCards = new();
+    private readonly FlowLayoutPanel historyCards = new();
     private readonly Label status = new();
     private bool synchronizingQuantities;
     private readonly Color ink = Color.FromArgb(12, 12, 13);
@@ -116,7 +118,7 @@ public sealed partial class MainForm : Form
         mainTabs.SizeMode = TabSizeMode.Fixed;
         mainTabs.ItemSize = new Size(0, 1);
         mainTabs.Padding = Point.Empty;
-        foreach (var page in new[] { filamentPage, nozzlePage, overviewPage, shoppingPage })
+        foreach (var page in new[] { filamentPage, nozzlePage, overviewPage, shoppingPage, historyPage })
         {
             page.BackColor = ink;
             page.ForeColor = text;
@@ -124,11 +126,12 @@ public sealed partial class MainForm : Form
         }
         contentHost.Controls.Add(mainTabs);
         var navigation = new Panel { Dock = DockStyle.Top, Height = 50, BackColor = ink, Padding = new Padding(12, 4, 12, 4) };
-        var primaryNavigation = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 540, BackColor = ink, WrapContents = false };
+        var primaryNavigation = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 660, BackColor = ink, WrapContents = false };
         var filamentTabButton = MakeTabButton("Filament", filamentPage);
         var nozzleTabButton = MakeTabButton("Nozzles", nozzlePage);
         var overviewTabButton = MakeTabButton("Overview", overviewPage);
-        primaryNavigation.Controls.AddRange([filamentTabButton, nozzleTabButton, overviewTabButton]);
+        var historyTabButton = MakeTabButton("History", historyPage);
+        primaryNavigation.Controls.AddRange([filamentTabButton, nozzleTabButton, overviewTabButton, historyTabButton]);
         undoButton = MakeSecondaryButton("Undo", (_, _) => UndoLastAction());
         undoButton.AutoSize = false;
         undoButton.Size = new Size(86, 40);
@@ -186,6 +189,7 @@ public sealed partial class MainForm : Form
                 (filamentTabButton, filamentPage),
                 (nozzleTabButton, nozzlePage),
                 (overviewTabButton, overviewPage),
+                (historyTabButton, historyPage),
                 (shoppingTabButton, shoppingPage)
             })
             {
@@ -214,6 +218,10 @@ public sealed partial class MainForm : Form
         shoppingCards.FlowDirection = FlowDirection.TopDown;
         shoppingCards.WrapContents = false;
         shoppingCards.SizeChanged += (_, _) => ResizeListRows(shoppingCards);
+        SetupCards(historyCards);
+        historyCards.FlowDirection = FlowDirection.TopDown;
+        historyCards.WrapContents = false;
+        historyCards.SizeChanged += (_, _) => ResizeListRows(historyCards);
 
         var filamentToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(16, 10, 8, 4), BackColor = ink };
         filamentToolbar.Controls.Add(MakeButton("＋  Add filament", (_, _) => AddSpool()));
@@ -252,6 +260,18 @@ public sealed partial class MainForm : Form
         shoppingToolbar.Controls.Add(clearShoppingButton);
         shoppingPage.Controls.Add(shoppingCards);
         shoppingPage.Controls.Add(shoppingToolbar);
+
+        var historyToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(16, 10, 8, 4), BackColor = ink };
+        historyToolbar.Controls.Add(new Label
+        {
+            Text = "Usage history is stored inside this EXE with the inventory and keeps the latest 500 events.",
+            ForeColor = muted,
+            Font = fontRowDetail,
+            AutoSize = true,
+            Margin = new Padding(4, 12, 0, 0)
+        });
+        historyPage.Controls.Add(historyCards);
+        historyPage.Controls.Add(historyToolbar);
 
         status.Text = "●  INVENTORY SAVED WITH THIS APP";
         status.Dock = DockStyle.Fill;
@@ -371,7 +391,25 @@ public sealed partial class MainForm : Form
         var canUndo = undoStack.Count > 0;
         undoButton.Enabled = canUndo;
         undoButton.ForeColor = canUndo ? text : Color.FromArgb(105, 105, 112);
-        tooltips.SetToolTip(undoButton, canUndo ? $"Undo {undoStack[undoStack.Count - 1].Label} (Ctrl+Z)" : "Nothing to undo");
+        tooltips.SetToolTip(undoButton, canUndo
+            ? $"Undo {undoStack[undoStack.Count - 1].Label} (Ctrl+Z)"
+            : "Undo last inventory change (Ctrl+Z)");
+    }
+
+    private bool CommitWithUndo(string label, Action mutation)
+    {
+        PushUndo(label);
+        mutation();
+        if (!SaveDataOnly())
+        {
+            data = EmbeddedStore.Clone(undoStack[undoStack.Count - 1].Data);
+            undoStack.RemoveAt(undoStack.Count - 1);
+            UpdateUndoButton();
+            RefreshViews();
+            return false;
+        }
+        UpdateUndoButton();
+        return true;
     }
 
     private void UndoLastAction()
@@ -441,6 +479,7 @@ public sealed partial class MainForm : Form
         if (keyData == (Keys.Control | Keys.D2)) { mainTabs.SelectedTab = nozzlePage; return true; }
         if (keyData == (Keys.Control | Keys.D3)) { mainTabs.SelectedTab = overviewPage; return true; }
         if (keyData == (Keys.Control | Keys.D4)) { mainTabs.SelectedTab = shoppingPage; return true; }
+        if (keyData == (Keys.Control | Keys.D5)) { mainTabs.SelectedTab = historyPage; return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
 }
