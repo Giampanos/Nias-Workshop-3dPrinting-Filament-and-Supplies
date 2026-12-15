@@ -356,7 +356,7 @@ public sealed class MainForm : Form
                 SpoolDetails(spool),
                 spool.Quantity, quantity => UpdateSpoolQuantity(spool, quantity),
                 () => EditSpool(spool), () => DeleteSpool(spool), $"spool:{spool.Id}",
-                "Use…", () => UseFilament(spool), SpoolProgress(spool)));
+                "Use…", () => UseFilament(spool), "Finish spool", () => FinishSpool(spool), SpoolProgress(spool)));
         ReplaceListRows(cards, rows);
     }
 
@@ -385,7 +385,7 @@ public sealed class MainForm : Form
                 SpoolDetails(spool),
                 spool.Quantity, quantity => UpdateSpoolQuantity(spool, quantity),
                 () => EditSpool(spool), () => DeleteSpool(spool), $"spool:{spool.Id}",
-                "Use…", () => UseFilament(spool), SpoolProgress(spool)));
+                "Use…", () => UseFilament(spool), "Finish spool", () => FinishSpool(spool), SpoolProgress(spool)));
 
         rows.Add(SectionHeading("NOZZLES"));
         var nozzles = SortNozzles(data.Nozzles.Where(MatchesNozzleView).Where(MatchesNozzleSearch));
@@ -482,20 +482,43 @@ public sealed class MainForm : Form
         return $"No {noun} in inventory";
     }
 
-    private static bool IsLowStock(Spool spool) =>
-        spool.Quantity > 0 &&
-        (spool.Quantity <= 1 ||
-         (spool.SpoolWeightGrams > 0 && spool.RemainingGrams <= spool.SpoolWeightGrams * LowStockRemainingRatio));
+    private static int ActiveSpoolRemaining(Spool spool) =>
+        spool.SpoolRemainings.Count > 0 ? spool.SpoolRemainings[0] : 0;
+
+    private static bool IsLowStock(Spool spool)
+    {
+        if (spool.Quantity <= 0) return false;
+        if (spool.Quantity <= 1) return true;
+        var totalRemaining = spool.SpoolRemainings.Sum(r => (long)Math.Max(0, r));
+        return spool.SpoolWeightGrams > 0 && totalRemaining <= spool.SpoolWeightGrams * LowStockRemainingRatio;
+    }
 
     private static bool IsLowStock(NozzleStock nozzle) => nozzle.Quantity > 0 && nozzle.Quantity <= 1;
 
     private static double SpoolProgress(Spool spool) =>
-        spool.SpoolWeightGrams <= 0 ? 0 : Math.Max(0, Math.Min(1, (double)spool.RemainingGrams / spool.SpoolWeightGrams));
+        spool.SpoolWeightGrams <= 0 ? 0 : Math.Max(0, Math.Min(1, (double)ActiveSpoolRemaining(spool) / spool.SpoolWeightGrams));
 
     private static string SpoolDetails(Spool spool)
     {
+        var active = ActiveSpoolRemaining(spool);
         var percent = (int)Math.Round(SpoolProgress(spool) * 100);
-        var details = $"{spool.SpoolWeightGrams:N0} g spool  ·  {spool.Diameter}  ·  {spool.RemainingGrams:N0}/{spool.SpoolWeightGrams:N0} g ({percent}%)";
+        string details;
+        if (spool.Quantity <= 0)
+        {
+            details = $"{spool.SpoolWeightGrams:N0} g spool  ·  {spool.Diameter}  ·  empty / used up";
+        }
+        else if (spool.Quantity == 1)
+        {
+            details = $"{spool.SpoolWeightGrams:N0} g spool  ·  {spool.Diameter}  ·  {active:N0}/{spool.SpoolWeightGrams:N0} g ({percent}%)";
+        }
+        else
+        {
+            var grouped = spool.SpoolRemainings
+                .GroupBy(r => r)
+                .OrderBy(g => g.Key)
+                .Select(g => $"{g.Count()}×{g.Key:N0} g");
+            details = $"{spool.Quantity} spools  ·  {spool.Diameter}  ·  open {active:N0} g ({percent}%)  ·  {string.Join(", ", grouped)}";
+        }
         if (spool.PricePerSpool > 0) details += $"  ·  {spool.PricePerSpool:0.00} each";
         if (IsLowStock(spool)) details = "LOW STOCK  ·  " + details;
         return details;
@@ -546,7 +569,7 @@ public sealed class MainForm : Form
     private Control OverviewEmptyRow(string message) =>
         new Label { Text = message, ForeColor = muted, BackColor = ink, Font = fontEmpty, TextAlign = ContentAlignment.MiddleLeft, AutoSize = false, Size = new Size(Math.Max(700, overviewList.ClientSize.Width - 40), 38), Margin = new Padding(8, 0, 4, 0) };
 
-    private Control MakeOverviewRow(string category, string title, string details, int quantity, Action<int> changeQuantity, Action edit, Action delete, string rowKey, string? extraText = null, Action? extraAction = null, double? progressFraction = null)
+    private Control MakeOverviewRow(string category, string title, string details, int quantity, Action<int> changeQuantity, Action edit, Action delete, string rowKey, string? extraText = null, Action? extraAction = null, string? extraText2 = null, Action? extraAction2 = null, double? progressFraction = null)
     {
         var row = new Panel
         {
@@ -555,7 +578,7 @@ public sealed class MainForm : Form
             BackColor = ink,
             Margin = new Padding(4, 0, 4, 0)
         };
-        var shift = extraAction is null ? 0 : 92;
+        var shift = (extraAction is null ? 0 : 92) + (extraAction2 is null ? 0 : 96);
         row.Tag = shift;
         row.Paint += (_, e) =>
         {
@@ -674,6 +697,24 @@ public sealed class MainForm : Form
             extraButton.FlatAppearance.BorderColor = line;
             extraButton.Click += (_, _) => extraAction();
         }
+        Button? extraButton2 = null;
+        if (extraAction2 is not null)
+        {
+            extraButton2 = new Button
+            {
+                Text = extraText2 ?? "",
+                Size = new Size(92, 30),
+                Location = new Point(row.Width - 330, 19),
+                BackColor = panelRaised,
+                ForeColor = text,
+                FlatStyle = FlatStyle.Flat,
+                Font = fontRowButton,
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            extraButton2.FlatAppearance.BorderColor = line;
+            extraButton2.Click += (_, _) => extraAction2();
+        }
 
         Panel? progressBar = null;
         if (progressFraction is double fraction)
@@ -681,7 +722,7 @@ public sealed class MainForm : Form
             progressBar = new Panel
             {
                 Location = new Point(122, 54),
-                Size = new Size(Math.Min(220, Math.Max(80, row.Width - 482)), 5),
+                Size = new Size(Math.Min(220, Math.Max(80, row.Width - 390 - shift)), 5),
                 BackColor = panelRaised,
                 Tag = "progress"
             };
@@ -699,6 +740,7 @@ public sealed class MainForm : Form
 
         row.Controls.AddRange([categoryLabel, titleLabel, detailsLabel, quantityLabel, quantityCombo, editButton, deleteButton]);
         if (extraButton is not null) row.Controls.Add(extraButton);
+        if (extraButton2 is not null) row.Controls.Add(extraButton2);
         if (progressBar is not null) row.Controls.Add(progressBar);
 
         void EditOnDoubleClick(Control control) => control.DoubleClick += (_, _) => edit();
@@ -724,7 +766,7 @@ public sealed class MainForm : Form
                     if (child is Label label && (label.Location.Y == 3 || label.Location.Y == 29))
                         label.Width = Math.Max(140, row.Width - 390 - shift);
                     else if (child is Panel bar && Equals(bar.Tag, "progress"))
-                        bar.Width = Math.Min(220, Math.Max(80, row.Width - 482));
+                        bar.Width = Math.Min(220, Math.Max(80, row.Width - 390 - shift));
                 }
             }
         }
@@ -798,7 +840,7 @@ public sealed class MainForm : Form
         form.AddCombo("Filament diameter", ["1.75 mm", "2.85 mm", "3.00 mm"], existing?.Diameter ?? "1.75 mm");
         form.AddNumber("Spool weight (grams)", existing?.SpoolWeightGrams ?? 1000, 1, 100000);
         form.AddNumber("Spool count", existing?.Quantity ?? 1, 0, 100000);
-        form.AddNumber("Remaining grams per spool", existing?.RemainingGrams ?? existing?.SpoolWeightGrams ?? 1000, 0, 100000);
+        form.AddNumber("Remaining grams per spool", existing is null ? 1000 : ActiveSpoolRemaining(existing), 0, 100000);
         form.AddMoney("Price per spool", existing?.PricePerSpool ?? 0m, 0m, 1000000m);
         form.AddText("Notes", existing?.Notes ?? "");
         if (form.ShowDialog(this) != DialogResult.OK) return;
@@ -809,13 +851,15 @@ public sealed class MainForm : Form
             Type = form.Value("Filament type"),
             Color = form.Value("Color"),
             Diameter = form.Value("Filament diameter"),
-            SpoolWeightGrams = form.Number("Spool weight (grams)"),
-            Quantity = form.Number("Spool count"),
-            RemainingGrams = form.Number("Remaining grams per spool"),
             PricePerSpool = form.Money("Price per spool"),
             Notes = form.Value("Notes"),
-            AddedAt = existing is null ? DateTime.UtcNow.ToString("O") : (existing.AddedAt ?? "")
+            AddedAt = existing is null ? DateTime.UtcNow.ToString("O") : (existing.AddedAt ?? ""),
+            SpoolRemainings = existing?.SpoolRemainings?.ToList() ?? new List<int>()
         };
+        SpoolInventory.ApplyEdit(updated,
+            form.Number("Spool count"),
+            form.Number("Remaining grams per spool"),
+            form.Number("Spool weight (grams)"));
         if (existing is null)
         {
             var duplicate = data.Spools.FirstOrDefault(s =>
@@ -847,10 +891,20 @@ public sealed class MainForm : Form
     {
         var stored = data.Spools.FirstOrDefault(s => s.Id == spool.Id);
         if (stored is null) return;
-        stored.Quantity = quantity;
-        if (!SaveDataOnly()) return;
-        SyncQuantityDropdowns($"spool:{spool.Id}", quantity);
-        if (quantity == 0 || viewCombo.SelectedIndex == 1 || sortCombo.SelectedIndex is 2 or 3)
+        var previousQuantity = stored.Quantity;
+        var previousRemaining = stored.RemainingGrams;
+        var previousList = stored.SpoolRemainings.ToList();
+        SpoolInventory.SetQuantity(stored, quantity);
+        if (!SaveDataOnly())
+        {
+            stored.Quantity = previousQuantity;
+            stored.RemainingGrams = previousRemaining;
+            stored.SpoolRemainings = previousList;
+            SyncQuantityDropdowns($"spool:{spool.Id}", previousQuantity);
+            return;
+        }
+        SyncQuantityDropdowns($"spool:{spool.Id}", stored.Quantity);
+        if (quantity == 0 || previousQuantity == 0 || viewCombo.SelectedIndex == 1 || sortCombo.SelectedIndex is 2 or 3)
             RefreshFilamentViews();
     }
 
@@ -1034,16 +1088,79 @@ public sealed class MainForm : Form
     {
         var stored = data.Spools.FirstOrDefault(s => s.Id == spool.Id);
         if (stored is null) return;
-        using var form = new EntryForm($"Use filament (remaining {stored.RemainingGrams:N0} g)");
-        form.AddNumber("Grams used", Math.Min(100, Math.Max(0, stored.RemainingGrams)), 0, 1000000);
+        SpoolInventory.Normalize(stored);
+        if (stored.SpoolRemainings.Count == 0)
+        {
+            MessageBox.Show(this, "There is no spool left to use for this filament.", "Use filament",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var active = stored.SpoolRemainings[0];
+        using var form = new EntryForm($"Use filament (open spool: {active:N0} g)");
+        ComboBox? spoolChoice = null;
+        if (stored.SpoolRemainings.Count > 1)
+        {
+            var choices = stored.SpoolRemainings
+                .Select((grams, index) => $"Spool {index + 1} — {grams:N0} g" + (index == 0 ? " (open)" : ""))
+                .ToList();
+            spoolChoice = form.AddCombo("Spool to use", choices, choices[0]);
+            spoolChoice.DropDownStyle = ComboBoxStyle.DropDownList;
+        }
+        form.AddNumber("Grams used", Math.Min(100, active), 0, 1000000);
         if (form.ShowDialog(this) != DialogResult.OK) return;
         var used = form.Number("Grams used");
         if (used <= 0) return;
-        var previous = stored.RemainingGrams;
-        stored.RemainingGrams = Math.Max(0, stored.RemainingGrams - used);
+        var spoolIndex = spoolChoice?.SelectedIndex ?? 0;
+        if (spoolIndex < 0 || spoolIndex >= stored.SpoolRemainings.Count)
+            spoolIndex = 0;
+        if (stored.SpoolRemainings[spoolIndex] <= 0)
+        {
+            MessageBox.Show(this, "That spool is already empty. Choose another spool or finish it.", "Use filament",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        PushUndo("use filament");
+        var previous = stored.SpoolRemainings.ToList();
+        SpoolInventory.Consume(stored, spoolIndex, used);
         if (!SaveDataOnly())
         {
-            stored.RemainingGrams = previous;
+            stored.SpoolRemainings = previous;
+            SpoolInventory.Sync(stored);
+            undoStack.RemoveAt(undoStack.Count - 1);
+            UpdateUndoButton();
+            return;
+        }
+        RefreshFilamentViews();
+    }
+
+    private void FinishSpool(Spool spool)
+    {
+        var stored = data.Spools.FirstOrDefault(s => s.Id == spool.Id);
+        if (stored is null) return;
+        SpoolInventory.Normalize(stored);
+        if (stored.SpoolRemainings.Count == 0)
+        {
+            MessageBox.Show(this, "There is no open spool to finish for this filament.", "Finish spool",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var open = stored.SpoolRemainings[0];
+        var remainingCount = stored.SpoolRemainings.Count - 1;
+        var detail = remainingCount == 0
+            ? "This removes the last spool from inventory."
+            : $"{remainingCount} other spool(s) will remain in inventory.";
+        if (MessageBox.Show(this, $"Finish the open spool ({open:N0} g remaining)?\n\n{detail}\n\nYou can undo this with the Undo button or Ctrl+Z.",
+                "Finish spool", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+
+        PushUndo("finish spool");
+        var previous = stored.SpoolRemainings.ToList();
+        SpoolInventory.FinishOpen(stored);
+        if (!SaveDataOnly())
+        {
+            stored.SpoolRemainings = previous;
+            SpoolInventory.Sync(stored);
+            undoStack.RemoveAt(undoStack.Count - 1);
+            UpdateUndoButton();
             return;
         }
         RefreshFilamentViews();
@@ -1063,6 +1180,7 @@ public sealed class MainForm : Form
         {
             var brand = string.IsNullOrWhiteSpace(stored.Brand) ? "Other" : stored.Brand.Trim();
             var weight = stored.SpoolWeightGrams > 0 ? stored.SpoolWeightGrams : 1000;
+            var quantity = Math.Max(1, stored.Quantity);
             addedSpool = new Spool
             {
                 Brand = brand,
@@ -1070,8 +1188,9 @@ public sealed class MainForm : Form
                 Color = string.IsNullOrWhiteSpace(stored.Color) ? "Black" : stored.Color.Trim(),
                 Diameter = string.IsNullOrWhiteSpace(stored.Diameter) ? "1.75 mm" : stored.Diameter.Trim(),
                 SpoolWeightGrams = weight,
-                Quantity = Math.Max(1, stored.Quantity),
+                Quantity = quantity,
                 RemainingGrams = weight,
+                SpoolRemainings = Enumerable.Repeat(weight, quantity).ToList(),
                 Notes = stored.Notes,
                 AddedAt = DateTime.UtcNow.ToString("O")
             };
@@ -1317,7 +1436,13 @@ public sealed class MainForm : Form
         {
             report.AppendLine($"  {spool.Brand} · {spool.Type} · {spool.Color}");
             var details = $"{spool.SpoolWeightGrams:N0} g spool · {spool.Diameter} · Qty: {spool.Quantity}";
-            if (spool.RemainingGrams != spool.SpoolWeightGrams) details += $" · Remaining: {spool.RemainingGrams:N0} g";
+            if (spool.Quantity <= 0) details += " · Empty / used up";
+            else if (spool.Quantity == 1) details += $" · Remaining: {ActiveSpoolRemaining(spool):N0} g";
+            else
+            {
+                var perSpool = string.Join(", ", spool.SpoolRemainings.Select(grams => grams.ToString("N0") + " g"));
+                details += $" · Open spool: {ActiveSpoolRemaining(spool):N0} g · Per spool: {perSpool}";
+            }
             report.AppendLine($"    {details}");
             if (spool.PricePerSpool > 0) report.AppendLine($"    Price: {spool.PricePerSpool:0.00} each · Value: {spool.PricePerSpool * spool.Quantity:0.00}");
             if (!string.IsNullOrWhiteSpace(spool.Notes)) report.AppendLine($"    Notes: {spool.Notes}");

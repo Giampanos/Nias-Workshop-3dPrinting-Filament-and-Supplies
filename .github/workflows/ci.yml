@@ -1,0 +1,28 @@
+name: Build and test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Run unit tests
+        shell: powershell
+        run: .\tests\run-tests.ps1
+
+      - name: Build single-file EXE
+        shell: powershell
+        run: .\build.ps1 -NoDesktopCopy
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NiasWorkshop
+          path: dist/NiasWorkshop.exe
+          if-no-files-found: error
