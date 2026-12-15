@@ -125,5 +125,3 @@ Tag-based releases use `.github/workflows/release.yml`: pushing a tag such as `v
 | `.github\workflows\release.yml` | Tag-based GitHub Release workflow |
 | `NiasWorkshop-v2.exe` | Packaged v2 EXE |
 | `RESEARCH.md` | Filament/nozzle reference notes |
-
-> Repository history still contains an older large EXE from before the v2 single-file rewrite. Cleaning that from history would reduce clone size but requires coordinated history rewriting; it has not been done automatically.
