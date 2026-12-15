@@ -34,6 +34,7 @@ $references = @(
 ) | ForEach-Object { '/reference:"' + (Join-Path $fw $_) + '"' }
 
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Force }
+$sources = @(Get-ChildItem -Path $root -Filter *.cs | Sort-Object Name | ForEach-Object { $_.FullName })
 $compilerArgs = @(
     '/nologo',
     '/target:exe',
@@ -42,9 +43,7 @@ $compilerArgs = @(
     '/nullable:enable',
     '/main:NiasWorkshop.Tests.TestProgram',
     ('/out:"' + $out + '"')
-) + $references + @(
-    (Join-Path $root 'Program.cs'),
-    (Join-Path $root 'MainForm.cs'),
+) + $references + $sources + @(
     (Join-Path $PSScriptRoot 'NiasWorkshop.Tests.cs')
 )
 

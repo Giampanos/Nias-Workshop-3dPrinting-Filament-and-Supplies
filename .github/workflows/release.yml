@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Run unit tests
+        shell: powershell
+        run: .\tests\run-tests.ps1
+
+      - name: Build single-file EXE
+        shell: powershell
+        run: .\build.ps1 -NoDesktopCopy
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Nias Workshop ${{ github.ref_name }}
+          body: |
+            Nias Workshop ${{ github.ref_name }} built from `${{ github.sha }}`.
+
+            The attached `NiasWorkshop.exe` is the single-file .NET Framework 4.8 app.
+            Inventory is stored inside the EXE in NTFS alternate data streams, so keep
+            your inventory-bearing EXE on an NTFS drive and use **Export backup…** for
+            restorable manual backups.
+          files: dist/NiasWorkshop.exe
+          generate_release_notes: true
+          fail_on_unmatched_files: true

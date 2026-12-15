@@ -32,6 +32,13 @@ namespace NiasWorkshop.Tests
             Run("EmbeddedStore legacy ADS compatibility", LegacyAdsCompatibility);
             Run("EmbeddedStore backup file export/import", BackupFileRoundTrip);
             Run("EmbeddedStore rejects invalid backup files", InvalidBackupFiles);
+            Run("EmbeddedStore backup selection and restore", BackupSelectionAndRestore);
+            Run("InventoryOperations shopping purchase conversion", ShoppingPurchaseConversion);
+            Run("InventoryOperations duplicate filament/nozzle merge", DuplicateMerging);
+            Run("LowStockSettings configurable thresholds", ConfigurableLowStock);
+            Run("InventoryOperations add low-stock to shopping list", AddLowStockToShoppingList);
+            Run("ExportService text, CSV and shopping list", ExportFormats);
+            Run("AppInfo version and runtime metadata", AppInfoMetadata);
             Run("InventoryWarning missing-stream detection", MissingStreamWarning);
 
             Console.WriteLine();
@@ -427,6 +434,399 @@ namespace NiasWorkshop.Tests
             remembered.LastWarningPath = @"C:\New\NiasWorkshop.exe";
             Assert(!InventoryWarning.ShouldWarn(false, empty, @"C:\New\NiasWorkshop.exe", remembered),
                 "Same copied EXE should not repeat the warning");
+        }
+
+        private static void BackupSelectionAndRestore()
+        {
+            var backups = EmbeddedStore.ListBackups();
+            Assert(backups.Count > 0, "Expected backups created by earlier save tests");
+            var selected = backups.OrderBy(b => b.Generation).First();
+            var bySlot = BackupOperations.SelectBySlot(backups, selected.Slot);
+            Assert(bySlot is not null && bySlot.Generation == selected.Generation, "SelectBySlot should return the matching backup slot");
+            Assert(BackupOperations.SelectBySlot(backups, 999) is null, "Unknown backup slot should not select anything");
+
+            var current = EmbeddedStore.LoadWithStatus();
+            var restored = BackupOperations.PrepareRestore(selected);
+            Assert(restored.Spools.Count == selected.Data.Spools.Count &&
+                   restored.Nozzles.Count == selected.Data.Nozzles.Count &&
+                   restored.ShoppingList.Count == selected.Data.ShoppingList.Count,
+                "Restored data should match the selected backup");
+            if (restored.Spools.Count > 0)
+            {
+                var originalBrand = selected.Data.Spools[0].Brand;
+                restored.Spools[0].Brand = "Mutated restore";
+                Assert(selected.Data.Spools[0].Brand == originalBrand, "Prepared restore must be independent of the backup snapshot");
+                restored.Spools[0].Brand = originalBrand;
+            }
+
+            EmbeddedStore.Save(restored);
+            var after = EmbeddedStore.LoadWithStatus();
+            Assert(after.HasInventoryStreams, "Restored inventory should persist streams");
+            Assert(after.Data.Spools.Count == selected.Data.Spools.Count &&
+                   after.Data.Nozzles.Count == selected.Data.Nozzles.Count &&
+                   after.Data.ShoppingList.Count == selected.Data.ShoppingList.Count,
+                "Reloaded inventory should match the selected backup");
+            var afterBackups = EmbeddedStore.ListBackups();
+            var previousBackup = afterBackups.FirstOrDefault(b => b.Generation == current.Generation);
+            Assert(previousBackup is not null, "Restoring a backup should automatically back up the previous generation");
+            Assert(previousBackup!.Data.Spools.Count == current.Data.Spools.Count &&
+                   previousBackup.Data.Nozzles.Count == current.Data.Nozzles.Count,
+                "Automatic pre-restore backup should contain the previous inventory");
+        }
+
+        private static void ShoppingPurchaseConversion()
+        {
+            var data = new InventoryData();
+            var filament = new ShoppingItem
+            {
+                Name = "Bambu Lab PLA Basic · Black",
+                Category = "Filament",
+                Brand = " Bambu Lab ",
+                Type = "PLA Basic",
+                Color = "Black",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                Quantity = 2,
+                PricePerSpool = 21.99m,
+                PricePerUnit = 99m,
+                Notes = "order #4",
+                Unit = "spools"
+            };
+            var nozzle = new ShoppingItem
+            {
+                Name = "Bambu Lab A1 · 0.4 mm Hardened steel",
+                Category = "Nozzle",
+                Brand = "Bambu Lab",
+                Type = "Bambu Lab A1",
+                Diameter = "0.4 mm",
+                Material = "Hardened steel",
+                Quantity = 3,
+                PricePerSpool = 88m,
+                PricePerUnit = 9.5m,
+                Notes = "spare",
+                Unit = "pcs"
+            };
+            var defaults = new ShoppingItem
+            {
+                Name = "Missing fields",
+                Category = "Filament",
+                Quantity = 0
+            };
+            data.ShoppingList.AddRange([filament, nozzle, defaults]);
+            var timestamp = new DateTime(2026, 12, 15, 10, 30, 0, DateTimeKind.Utc);
+
+            var filamentResult = InventoryOperations.ConvertShoppingItemToInventory(data, filament.Id, timestamp);
+            Assert(filamentResult?.AddedSpool is not null && filamentResult.AddedNozzle is null, "Filament purchase should add a spool");
+            var spool = filamentResult!.AddedSpool!;
+            Assert(spool.Brand == "Bambu Lab" && spool.Type == "PLA Basic" && spool.Quantity == 2, "Spool identity and quantity should carry over");
+            Assert(spool.SpoolWeightGrams == 1000 && spool.PricePerSpool == 21.99m && spool.Notes == "order #4", "Spool weight, price and notes should carry over");
+            Assert(spool.AddedAt == timestamp.ToString("O"), "Purchase timestamp should be preserved");
+            AssertSequence(spool.SpoolRemainings, 1000, 1000);
+            Assert(data.ShoppingList.All(s => s.Id != filament.Id), "Purchased filament should leave the shopping list");
+
+            var nozzleResult = InventoryOperations.ConvertShoppingItemToInventory(data, nozzle.Id, timestamp);
+            Assert(nozzleResult?.AddedNozzle is not null && nozzleResult.AddedSpool is null, "Nozzle purchase should add a nozzle");
+            var addedNozzle = nozzleResult!.AddedNozzle!;
+            Assert(addedNozzle.PrinterBrand == "Bambu Lab" && addedNozzle.System == "Bambu Lab A1", "Nozzle identity should carry over");
+            Assert(addedNozzle.Quantity == 3 && addedNozzle.PricePerUnit == 9.5m && addedNozzle.Notes == "spare", "Nozzle quantity, price and notes should carry over");
+            Assert(data.Nozzles.Count == 1 && data.ShoppingList.Count == 1, "Nozzle purchase should update both lists");
+
+            var defaultResult = InventoryOperations.ConvertShoppingItemToInventory(data, defaults.Id, timestamp);
+            Assert(defaultResult?.AddedSpool is not null, "Purchase with missing details should still create a spool");
+            Assert(defaultResult!.AddedSpool!.SpoolWeightGrams == 1000 && defaultResult.AddedSpool.Quantity == 1, "Missing quantity should default to one full spool");
+            Assert(defaultResult.AddedSpool.Type == "PLA" && defaultResult.AddedSpool.Color == "Black", "Missing filament fields should use defaults");
+            Assert(data.ShoppingList.Count == 0, "All shopping items should be converted");
+
+            InventoryOperations.UndoShoppingPurchase(data, defaultResult);
+            Assert(data.Spools.All(s => s.Id != defaultResult.AddedSpool!.Id), "Undo purchase should remove the added spool");
+            Assert(data.ShoppingList.Any(s => s.Id == defaults.Id), "Undo purchase should restore the shopping item");
+            Assert(InventoryOperations.ConvertShoppingItemToInventory(data, Guid.NewGuid(), timestamp) is null,
+                "Unknown shopping item should not convert");
+        }
+
+        private static void DuplicateMerging()
+        {
+            var data = new InventoryData();
+            var existingSpool = new Spool
+            {
+                Brand = "Prusament",
+                Type = "PLA",
+                Color = "Black",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                SpoolRemainings = [400],
+                PricePerSpool = 0m,
+                Notes = ""
+            };
+            SpoolInventory.Sync(existingSpool);
+            data.Spools.Add(existingSpool);
+            var candidate = new Spool
+            {
+                Brand = " prusament ",
+                Type = "pla",
+                Color = "BLACK",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                SpoolRemainings = [800, 1000],
+                PricePerSpool = 25m,
+                Notes = "sale"
+            };
+            SpoolInventory.Sync(candidate);
+            var found = InventoryOperations.FindDuplicateSpool(data, candidate);
+            Assert(found?.Id == existingSpool.Id, "Duplicate filament should match case-insensitively and ignore surrounding spaces");
+            InventoryOperations.MergeSpool(existingSpool, candidate);
+            AssertSequence(existingSpool.SpoolRemainings, 400, 800, 1000);
+            Assert(existingSpool.Quantity == 3 && existingSpool.PricePerSpool == 25m && existingSpool.Notes == "sale",
+                "Merge should add spools and fill missing price/notes");
+            Assert(candidate.SpoolRemainings.Count == 2, "Merge should not mutate the incoming spool");
+
+            var differentWeight = new Spool
+            {
+                Brand = "Prusament",
+                Type = "PLA",
+                Color = "Black",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 500
+            };
+            Assert(InventoryOperations.FindDuplicateSpool(data, differentWeight) is null,
+                "Different spool weight should not be treated as a duplicate");
+            Assert(InventoryOperations.FindDuplicateSpool(data, existingSpool) is null,
+                "A spool should not match itself when editing");
+
+            var existingNozzle = new NozzleStock
+            {
+                PrinterBrand = "Bambu Lab",
+                System = "A1",
+                Diameter = "0.4 mm",
+                Material = "Brass",
+                Quantity = 2,
+                PricePerUnit = 0m,
+                Notes = ""
+            };
+            data.Nozzles.Add(existingNozzle);
+            var incomingNozzle = new NozzleStock
+            {
+                PrinterBrand = "bambu lab",
+                System = "a1",
+                Diameter = "0.4 mm",
+                Material = "brass",
+                Quantity = 3,
+                PricePerUnit = 8.5m,
+                Notes = "new batch"
+            };
+            var foundNozzle = InventoryOperations.FindDuplicateNozzle(data, incomingNozzle);
+            Assert(foundNozzle?.Id == existingNozzle.Id, "Duplicate nozzle should match case-insensitively");
+            InventoryOperations.MergeNozzle(existingNozzle, incomingNozzle);
+            Assert(existingNozzle.Quantity == 5 && existingNozzle.PricePerUnit == 8.5m && existingNozzle.Notes == "new batch",
+                "Nozzle merge should add quantity and fill missing price/notes");
+
+            existingNozzle.PricePerUnit = 12m;
+            existingNozzle.Notes = "keep";
+            InventoryOperations.MergeNozzle(existingNozzle, incomingNozzle);
+            Assert(existingNozzle.Quantity == 8 && existingNozzle.PricePerUnit == 12m && existingNozzle.Notes == "keep",
+                "Nozzle merge should preserve existing price and notes when already present");
+            Assert(InventoryOperations.FindDuplicateNozzle(data, existingNozzle) is null,
+                "A nozzle should not match itself when editing");
+        }
+
+        private static void ConfigurableLowStock()
+        {
+            var defaults = new LowStockSettings();
+            var spool = new Spool
+            {
+                Brand = "Threshold",
+                SpoolWeightGrams = 1000,
+                SpoolRemainings = [100, 100]
+            };
+            SpoolInventory.Sync(spool);
+            Assert(defaults.IsLowStock(spool), "Default settings should mark two spools at 20% remaining as low stock");
+            var stricter = new LowStockSettings { FilamentRemainingPercent = 10 };
+            Assert(!stricter.IsLowStock(spool), "Lower remaining threshold should not mark 20% remaining as low");
+            var quantityRule = new LowStockSettings { FilamentQuantityThreshold = 2, FilamentRemainingPercent = 10 };
+            Assert(quantityRule.IsLowStock(spool), "Higher quantity threshold should mark two spools as low");
+            spool.Quantity = 0;
+            spool.SpoolRemainings.Clear();
+            Assert(!quantityRule.IsLowStock(spool), "Empty stock should never be low stock");
+
+            var nozzle = new NozzleStock { Quantity = 2 };
+            Assert(!defaults.IsLowStock(nozzle), "Two nozzles should not be low under default threshold");
+            Assert(new LowStockSettings { NozzleQuantityThreshold = 2 }.IsLowStock(nozzle), "Custom nozzle threshold should apply");
+            nozzle.Quantity = 0;
+            Assert(!new LowStockSettings { NozzleQuantityThreshold = 5 }.IsLowStock(nozzle), "Zero nozzles should never be low stock");
+
+            var clamped = new LowStockSettings
+            {
+                FilamentQuantityThreshold = -5,
+                FilamentRemainingPercent = 500,
+                NozzleQuantityThreshold = 999999
+            };
+            clamped.Normalize();
+            Assert(clamped.FilamentQuantityThreshold == 0 && clamped.FilamentRemainingPercent == 100 && clamped.NozzleQuantityThreshold == 100000,
+                "Settings should be clamped to valid ranges");
+        }
+
+        private static void AddLowStockToShoppingList()
+        {
+            var data = new InventoryData();
+            var lowSpool = new Spool
+            {
+                Brand = "LowBrand",
+                Type = "PLA",
+                Color = "Red",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                SpoolRemainings = [500],
+                PricePerSpool = 18.75m
+            };
+            SpoolInventory.Sync(lowSpool);
+            var alreadyListedSpool = new Spool
+            {
+                Brand = "ListedBrand",
+                Type = "PETG",
+                Color = "Blue",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                SpoolRemainings = [400],
+                PricePerSpool = 22m
+            };
+            SpoolInventory.Sync(alreadyListedSpool);
+            var healthySpool = new Spool
+            {
+                Brand = "HealthyBrand",
+                Type = "PLA",
+                Color = "White",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                SpoolRemainings = [900, 900, 900],
+                PricePerSpool = 20m
+            };
+            SpoolInventory.Sync(healthySpool);
+            var lowNozzle = new NozzleStock
+            {
+                PrinterBrand = "Bambu Lab",
+                System = "A1",
+                Diameter = "0.4 mm",
+                Material = "Brass",
+                Quantity = 1,
+                PricePerUnit = 9.25m
+            };
+            data.Spools.AddRange([lowSpool, alreadyListedSpool, healthySpool]);
+            data.Nozzles.Add(lowNozzle);
+            data.ShoppingList.Add(new ShoppingItem
+            {
+                Name = "Already listed",
+                Category = "Filament",
+                Brand = "ListedBrand",
+                Type = "PETG",
+                Color = "Blue",
+                Diameter = "1.75 mm",
+                Quantity = 1,
+                Unit = "spools"
+            });
+
+            var timestamp = new DateTime(2026, 12, 15, 11, 0, 0, DateTimeKind.Utc);
+            var result = InventoryOperations.AddLowStockToShoppingList(data, new LowStockSettings(), timestamp);
+            Assert(result.Added.Count == 2 && result.AlreadyOnList == 1,
+                $"Expected 2 added and 1 already listed, got {result.Added.Count}/{result.AlreadyOnList}");
+            var addedFilament = result.Added.FirstOrDefault(i => i.Category == "Filament");
+            var addedNozzle = result.Added.FirstOrDefault(i => i.Category == "Nozzle");
+            Assert(addedFilament is not null && addedFilament.Brand == "LowBrand" && addedFilament.PricePerSpool == 18.75m,
+                "Low-stock filament should be added with its price");
+            Assert(addedFilament!.AddedAt == timestamp.ToString("O") && addedFilament.Unit == "spools" && addedFilament.Quantity == 1,
+                "Added filament shopping item should have timestamp, unit and default quantity");
+            Assert(addedNozzle is not null && addedNozzle.Brand == "Bambu Lab" && addedNozzle.PricePerUnit == 9.25m,
+                "Low-stock nozzle should be added with its price");
+            Assert(data.ShoppingList.All(i => i.Brand != "HealthyBrand"), "Healthy stock should not be added");
+
+            var second = InventoryOperations.AddLowStockToShoppingList(data, new LowStockSettings(), timestamp);
+            Assert(second.Added.Count == 0 && second.AlreadyOnList == 3,
+                $"Second run should skip all 3 low-stock items already on the shopping list, got {second.Added.Count}/{second.AlreadyOnList}");
+
+            var addedIds = result.Added.Select(i => i.Id).ToList();
+            InventoryOperations.RemoveShoppingItems(data, result.Added);
+            Assert(addedIds.All(id => data.ShoppingList.All(i => i.Id != id)), "Removing added items should roll back the low-stock action");
+        }
+
+        private static void ExportFormats()
+        {
+            var data = new InventoryData();
+            data.Spools.Add(new Spool
+            {
+                Brand = "ExportBrand",
+                Type = "PETG",
+                Color = "Blue",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                Quantity = 2,
+                RemainingGrams = 300,
+                SpoolRemainings = [300, 900],
+                PricePerSpool = 24.5m,
+                Notes = "shelf A, box \"1\""
+            });
+            data.Spools.Add(new Spool
+            {
+                Brand = "EmptyBrand",
+                Type = "PLA",
+                Color = "Black",
+                Quantity = 0,
+                SpoolRemainings = []
+            });
+            data.Nozzles.Add(new NozzleStock
+            {
+                PrinterBrand = "Bambu Lab",
+                System = "A1",
+                Diameter = "0.4 mm",
+                Material = "Brass",
+                Quantity = 2,
+                PricePerUnit = 9.5m,
+                Notes = "drawer 2"
+            });
+            data.ShoppingList.Add(new ShoppingItem
+            {
+                Name = "Bambu Lab PLA Basic · Black",
+                Category = "Filament",
+                Brand = "Bambu Lab",
+                Type = "PLA Basic",
+                Color = "Black",
+                Quantity = 2,
+                PricePerSpool = 21.5m,
+                Unit = "spools"
+            });
+
+            var text = ExportService.BuildInventoryText(data, new DateTime(2026, 12, 15, 12, 0, 0));
+            Assert(text.IndexOf("ExportBrand", StringComparison.Ordinal) >= 0, "Text export should include in-stock filament");
+            Assert(text.IndexOf("EmptyBrand", StringComparison.Ordinal) < 0, "Text export should exclude empty filament");
+            Assert(text.IndexOf("TOTAL INVENTORY VALUE", StringComparison.Ordinal) >= 0, "Text export should include total value");
+
+            var csv = ExportService.BuildInventoryCsv(data);
+            var lines = csv.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            Assert(lines.Length == 3, "CSV should contain a header plus two in-stock rows, got " + lines.Length);
+            Assert(lines[0].StartsWith("Category,Brand,Type,Color,Diameter,Material", StringComparison.Ordinal), "CSV should start with the expected header");
+            Assert(lines[1].IndexOf("\"shelf A, box \"\"1\"\"\"", StringComparison.Ordinal) >= 0, "CSV should quote commas and double embedded quotes");
+            Assert(lines[1].StartsWith("Filament,ExportBrand,PETG,Blue,1.75 mm,,1000,2,300,1200,24.50,49.00,", StringComparison.Ordinal),
+                "CSV filament row should include totals and prices");
+            Assert(lines[2].StartsWith("Nozzle,Bambu Lab,A1,,0.4 mm,Brass,,2,,,9.50,19.00,drawer 2", StringComparison.Ordinal),
+                "CSV nozzle row should map brand/system/material and price");
+            Assert(csv.IndexOf("EmptyBrand", StringComparison.Ordinal) < 0, "CSV should exclude empty filament");
+
+            var shopping = ExportService.BuildShoppingListText(data, new DateTime(2026, 12, 15, 12, 0, 0));
+            Assert(shopping.IndexOf("[Filament] Bambu Lab PLA Basic · Black — 2 spools", StringComparison.Ordinal) >= 0,
+                "Shopping list text should include item, quantity and unit");
+            var expectedPrice = 21.50m.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture);
+            var expectedEstimate = 43.00m.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture);
+            Assert(shopping.IndexOf($"{expectedPrice} each · est. {expectedEstimate}", StringComparison.Ordinal) >= 0,
+                "Shopping list text should include unit price and estimate");
+            Assert(shopping.IndexOf($"ESTIMATED TOTAL: {expectedEstimate}", StringComparison.Ordinal) >= 0,
+                "Shopping list text should include estimated total");
+        }
+
+        private static void AppInfoMetadata()
+        {
+            Assert(AppInfo.VersionText().IndexOf("1.1.0", StringComparison.Ordinal) >= 0,
+                "Version text should include the app version, got " + AppInfo.VersionText());
+            Assert(AppInfo.RuntimeText().IndexOf(".NET Framework 4.8", StringComparison.Ordinal) >= 0,
+                "Runtime text should mention the target framework");
+            Assert(!string.IsNullOrWhiteSpace(AppInfo.BuildDateText()), "Build date text should not be blank");
         }
 
         private static void WriteAds(string path, string content)

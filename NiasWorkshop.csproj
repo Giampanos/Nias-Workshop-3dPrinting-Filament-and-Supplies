@@ -36,8 +36,22 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="AboutForm.cs" />
+    <Compile Include="BackupForm.cs" />
+    <Compile Include="EmbeddedStore.cs" />
+    <Compile Include="EntryForm.cs" />
+    <Compile Include="ExportService.cs" />
+    <Compile Include="InventoryOperations.cs" />
     <Compile Include="MainForm.cs" />
+    <Compile Include="MainForm.DialogActions.cs" />
+    <Compile Include="MainForm.InventoryActions.cs" />
+    <Compile Include="MainForm.View.cs" />
+    <Compile Include="Models.cs" />
+    <Compile Include="PrintService.cs" />
     <Compile Include="Program.cs" />
+    <Compile Include="ReferenceCatalog.cs" />
+    <Compile Include="Settings.cs" />
+    <Compile Include="SpoolInventory.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="app.manifest" />
