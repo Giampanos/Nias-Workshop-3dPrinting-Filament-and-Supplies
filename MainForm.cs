@@ -61,7 +61,7 @@ public sealed partial class MainForm : Form
         Text = "Nias Workshop 3D Printing Filament & Supplies";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         MinimumSize = new Size(900, 600);
-        Size = new Size(1120, 740);
+        Size = new Size(2240, 1480);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = ink;
         Font = new Font("Segoe UI", 9.5f);
