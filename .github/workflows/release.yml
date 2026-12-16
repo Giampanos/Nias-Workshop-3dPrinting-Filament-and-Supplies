@@ -15,13 +15,40 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Verify tag matches app version
+        shell: powershell
+        run: |
+          $source = Get-Content -Raw -LiteralPath 'Program.cs'
+          $match = [regex]::Match($source, 'AssemblyInformationalVersion\("([^"]+)"\)')
+          if (-not $match.Success) { throw 'Could not find AssemblyInformationalVersion in Program.cs' }
+          $version = $match.Groups[1].Value
+          $tag = '${{ github.ref_name }}'.TrimStart('v')
+          if ($tag -ne $version) { throw "Tag '${{ github.ref_name }}' does not match app version '$version'." }
+          Write-Host "Tag $tag matches app version $version"
+
       - name: Run unit tests
         shell: powershell
         run: .\tests\run-tests.ps1
 
       - name: Build single-file EXE
         shell: powershell
-        run: .\build.ps1 -NoDesktopCopy
+        env:
+          NIAS_SIGN_CERT: ${{ runner.temp }}\nias-signing.pfx
+          NIAS_SIGN_PASSWORD: ${{ secrets.NIAS_SIGN_CERT_PASSWORD }}
+        run: |
+          if ('${{ secrets.NIAS_SIGN_CERT_BASE64 }}' -ne '') {
+            [IO.File]::WriteAllBytes($env:NIAS_SIGN_CERT, [Convert]::FromBase64String('${{ secrets.NIAS_SIGN_CERT_BASE64 }}'))
+          } else {
+            $env:NIAS_SIGN_CERT = ''
+          }
+          .\build.ps1 -NoDesktopCopy
+
+      - name: Remove temporary signing certificate
+        if: always()
+        shell: powershell
+        run: |
+          $cert = Join-Path $env:RUNNER_TEMP 'nias-signing.pfx'
+          if (Test-Path -LiteralPath $cert) { Remove-Item -LiteralPath $cert -Force }
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -31,9 +58,13 @@ jobs:
             Nias Workshop ${{ github.ref_name }} built from `${{ github.sha }}`.
 
             The attached `NiasWorkshop.exe` is the single-file .NET Framework 4.8 app.
+            Verify downloads with `NiasWorkshop.exe.sha256` (SHA-256).
+
             Inventory is stored inside the EXE in NTFS alternate data streams, so keep
             your inventory-bearing EXE on an NTFS drive and use **Export backup…** for
             restorable manual backups.
-          files: dist/NiasWorkshop.exe
+          files: |
+            dist/NiasWorkshop.exe
+            dist/NiasWorkshop.exe.sha256
           generate_release_notes: true
           fail_on_unmatched_files: true

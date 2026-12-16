@@ -9,6 +9,12 @@ internal sealed class ShoppingPurchaseResult
     public ShoppingItem? PurchasedItem { get; set; }
     public Spool? AddedSpool { get; set; }
     public NozzleStock? AddedNozzle { get; set; }
+    public Spool? MergedSpool { get; set; }
+    public NozzleStock? MergedNozzle { get; set; }
+    public Spool? PreviousSpool { get; set; }
+    public NozzleStock? PreviousNozzle { get; set; }
+    public bool IsFilament { get; set; }
+    public int PurchasedQuantity { get; set; }
     public HistoryEvent? HistoryEvent { get; set; }
 }
 
@@ -88,48 +94,60 @@ internal static class InventoryOperations
             existing.Notes = incoming.Notes;
     }
 
-    public static ShoppingPurchaseResult? ConvertShoppingItemToInventory(InventoryData data, Guid shoppingItemId, DateTime? timestamp = null)
+    public static Spool? FindDuplicateSpoolForPurchase(InventoryData data, ShoppingItem item)
+    {
+        if (item is null || !IsFilamentCategory(item.Category)) return null;
+        return FindDuplicateSpool(data, CreateSpoolFromShoppingItem(item, null));
+    }
+
+    public static NozzleStock? FindDuplicateNozzleForPurchase(InventoryData data, ShoppingItem item)
+    {
+        if (item is null || IsFilamentCategory(item.Category)) return null;
+        return FindDuplicateNozzle(data, CreateNozzleFromShoppingItem(item, null));
+    }
+
+    public static ShoppingPurchaseResult? ConvertShoppingItemToInventory(InventoryData data, Guid shoppingItemId, DateTime? timestamp = null, bool mergeWithExisting = false)
     {
         var stored = data.ShoppingList.FirstOrDefault(s => s.Id == shoppingItemId);
         if (stored is null) return null;
 
-        var addedAt = (timestamp ?? DateTime.UtcNow).ToString("O");
-        var result = new ShoppingPurchaseResult { PurchasedItem = stored };
-        if (IsFilamentCategory(stored.Category))
+        var result = new ShoppingPurchaseResult
         {
-            var brand = string.IsNullOrWhiteSpace(stored.Brand) ? "Other" : stored.Brand.Trim();
-            var weight = stored.SpoolWeightGrams > 0 ? stored.SpoolWeightGrams : 1000;
-            var quantity = Math.Max(1, stored.Quantity);
-            result.AddedSpool = new Spool
+            PurchasedItem = stored,
+            IsFilament = IsFilamentCategory(stored.Category),
+            PurchasedQuantity = Math.Max(1, stored.Quantity)
+        };
+        if (result.IsFilament)
+        {
+            var candidate = CreateSpoolFromShoppingItem(stored, timestamp);
+            var duplicate = mergeWithExisting ? FindDuplicateSpool(data, candidate) : null;
+            if (duplicate is not null)
             {
-                Brand = brand,
-                Type = string.IsNullOrWhiteSpace(stored.Type) ? ReferenceCatalog.DefaultTypeForBrand(brand) : stored.Type.Trim(),
-                Color = string.IsNullOrWhiteSpace(stored.Color) ? "Black" : stored.Color.Trim(),
-                Diameter = string.IsNullOrWhiteSpace(stored.Diameter) ? "1.75 mm" : stored.Diameter.Trim(),
-                SpoolWeightGrams = weight,
-                Quantity = quantity,
-                RemainingGrams = weight,
-                SpoolRemainings = Enumerable.Repeat(weight, quantity).ToList(),
-                PricePerSpool = Math.Max(0m, stored.PricePerSpool),
-                Notes = stored.Notes,
-                AddedAt = addedAt
-            };
-            data.Spools.Add(result.AddedSpool);
+                result.PreviousSpool = CloneSpool(duplicate);
+                result.MergedSpool = duplicate;
+                MergeSpool(duplicate, candidate);
+            }
+            else
+            {
+                result.AddedSpool = candidate;
+                data.Spools.Add(candidate);
+            }
         }
         else
         {
-            result.AddedNozzle = new NozzleStock
+            var candidate = CreateNozzleFromShoppingItem(stored, timestamp);
+            var duplicate = mergeWithExisting ? FindDuplicateNozzle(data, candidate) : null;
+            if (duplicate is not null)
             {
-                PrinterBrand = string.IsNullOrWhiteSpace(stored.Brand) ? "Other" : stored.Brand.Trim(),
-                System = string.IsNullOrWhiteSpace(stored.Type) ? "Other / custom" : stored.Type.Trim(),
-                Diameter = string.IsNullOrWhiteSpace(stored.Diameter) ? "0.4 mm" : stored.Diameter.Trim(),
-                Material = string.IsNullOrWhiteSpace(stored.Material) ? "Brass" : stored.Material.Trim(),
-                Quantity = Math.Max(1, stored.Quantity),
-                PricePerUnit = Math.Max(0m, stored.PricePerUnit),
-                Notes = stored.Notes,
-                AddedAt = addedAt
-            };
-            data.Nozzles.Add(result.AddedNozzle);
+                result.PreviousNozzle = CloneNozzle(duplicate);
+                result.MergedNozzle = duplicate;
+                MergeNozzle(duplicate, candidate);
+            }
+            else
+            {
+                result.AddedNozzle = candidate;
+                data.Nozzles.Add(candidate);
+            }
         }
         data.ShoppingList.RemoveAll(s => s.Id == stored.Id);
         result.HistoryEvent = HistoryOperations.RecordPurchase(data, result, timestamp);
@@ -140,10 +158,119 @@ internal static class InventoryOperations
     {
         if (result.AddedSpool is not null) data.Spools.RemoveAll(s => s.Id == result.AddedSpool.Id);
         if (result.AddedNozzle is not null) data.Nozzles.RemoveAll(n => n.Id == result.AddedNozzle.Id);
+        if (result.MergedSpool is not null && result.PreviousSpool is not null)
+        {
+            var target = data.Spools.FirstOrDefault(s => s.Id == result.MergedSpool.Id);
+            if (target is not null)
+                CopySpoolState(result.PreviousSpool, target);
+            else
+                data.Spools.Add(CloneSpool(result.PreviousSpool));
+        }
+        if (result.MergedNozzle is not null && result.PreviousNozzle is not null)
+        {
+            var target = data.Nozzles.FirstOrDefault(n => n.Id == result.MergedNozzle.Id);
+            if (target is not null)
+                CopyNozzleState(result.PreviousNozzle, target);
+            else
+                data.Nozzles.Add(CloneNozzle(result.PreviousNozzle));
+        }
         if (result.PurchasedItem is not null && data.ShoppingList.All(s => s.Id != result.PurchasedItem.Id))
             data.ShoppingList.Add(result.PurchasedItem);
-        if (result.HistoryEvent is not null && data.History is not null)
-            data.History.RemoveAll(entry => entry.Id == result.HistoryEvent.Id);
+        HistoryOperations.Remove(data, result.HistoryEvent);
+    }
+
+    private static Spool CreateSpoolFromShoppingItem(ShoppingItem stored, DateTime? timestamp)
+    {
+        var addedAt = (timestamp ?? DateTime.UtcNow).ToString("O");
+        var brand = string.IsNullOrWhiteSpace(stored.Brand) ? "Other" : stored.Brand.Trim();
+        var weight = stored.SpoolWeightGrams > 0 ? stored.SpoolWeightGrams : 1000;
+        var quantity = Math.Max(1, stored.Quantity);
+        return new Spool
+        {
+            Brand = brand,
+            Type = string.IsNullOrWhiteSpace(stored.Type) ? ReferenceCatalog.DefaultTypeForBrand(brand) : stored.Type.Trim(),
+            Color = string.IsNullOrWhiteSpace(stored.Color) ? "Black" : stored.Color.Trim(),
+            Diameter = string.IsNullOrWhiteSpace(stored.Diameter) ? "1.75 mm" : stored.Diameter.Trim(),
+            SpoolWeightGrams = weight,
+            Quantity = quantity,
+            RemainingGrams = weight,
+            SpoolRemainings = Enumerable.Repeat(weight, quantity).ToList(),
+            PricePerSpool = Math.Max(0m, stored.PricePerSpool),
+            Notes = stored.Notes,
+            AddedAt = addedAt
+        };
+    }
+
+    private static NozzleStock CreateNozzleFromShoppingItem(ShoppingItem stored, DateTime? timestamp)
+    {
+        var addedAt = (timestamp ?? DateTime.UtcNow).ToString("O");
+        return new NozzleStock
+        {
+            PrinterBrand = string.IsNullOrWhiteSpace(stored.Brand) ? "Other" : stored.Brand.Trim(),
+            System = string.IsNullOrWhiteSpace(stored.Type) ? "Other / custom" : stored.Type.Trim(),
+            Diameter = string.IsNullOrWhiteSpace(stored.Diameter) ? "0.4 mm" : stored.Diameter.Trim(),
+            Material = string.IsNullOrWhiteSpace(stored.Material) ? "Brass" : stored.Material.Trim(),
+            Quantity = Math.Max(1, stored.Quantity),
+            PricePerUnit = Math.Max(0m, stored.PricePerUnit),
+            Notes = stored.Notes,
+            AddedAt = addedAt
+        };
+    }
+
+    private static Spool CloneSpool(Spool source) => new()
+    {
+        Id = source.Id,
+        Brand = source.Brand,
+        Type = source.Type,
+        Color = source.Color,
+        Diameter = source.Diameter,
+        SpoolWeightGrams = source.SpoolWeightGrams,
+        Quantity = source.Quantity,
+        RemainingGrams = source.RemainingGrams,
+        SpoolRemainings = source.SpoolRemainings?.ToList() ?? new List<int>(),
+        PricePerSpool = source.PricePerSpool,
+        Notes = source.Notes,
+        AddedAt = source.AddedAt
+    };
+
+    private static NozzleStock CloneNozzle(NozzleStock source) => new()
+    {
+        Id = source.Id,
+        PrinterBrand = source.PrinterBrand,
+        System = source.System,
+        Diameter = source.Diameter,
+        Material = source.Material,
+        Quantity = source.Quantity,
+        PricePerUnit = source.PricePerUnit,
+        Notes = source.Notes,
+        AddedAt = source.AddedAt
+    };
+
+    private static void CopySpoolState(Spool source, Spool target)
+    {
+        target.Brand = source.Brand;
+        target.Type = source.Type;
+        target.Color = source.Color;
+        target.Diameter = source.Diameter;
+        target.SpoolWeightGrams = source.SpoolWeightGrams;
+        target.Quantity = source.Quantity;
+        target.RemainingGrams = source.RemainingGrams;
+        target.SpoolRemainings = source.SpoolRemainings?.ToList() ?? new List<int>();
+        target.PricePerSpool = source.PricePerSpool;
+        target.Notes = source.Notes;
+        target.AddedAt = source.AddedAt;
+    }
+
+    private static void CopyNozzleState(NozzleStock source, NozzleStock target)
+    {
+        target.PrinterBrand = source.PrinterBrand;
+        target.System = source.System;
+        target.Diameter = source.Diameter;
+        target.Material = source.Material;
+        target.Quantity = source.Quantity;
+        target.PricePerUnit = source.PricePerUnit;
+        target.Notes = source.Notes;
+        target.AddedAt = source.AddedAt;
     }
 
     public static FilamentUseResult? RecordFilamentUse(InventoryData data, Guid spoolId, int spoolIndex, int grams, DateTime? timestamp = null)
@@ -196,7 +323,8 @@ internal static class InventoryOperations
                     SameText(item.Brand, spool.Brand) &&
                     SameText(item.Type, spool.Type) &&
                     SameText(item.Color, spool.Color) &&
-                    SameText(item.Diameter, spool.Diameter)))
+                    SameText(item.Diameter, spool.Diameter) &&
+                    item.SpoolWeightGrams == spool.SpoolWeightGrams))
             {
                 result.AlreadyOnList++;
                 continue;
@@ -258,9 +386,35 @@ internal static class InventoryOperations
         data.ShoppingList.RemoveAll(item => ids.Contains(item.Id));
     }
 
+    public static decimal SpoolRemainingValue(Spool spool)
+    {
+        if (spool.PricePerSpool <= 0m || spool.SpoolWeightGrams <= 0) return 0m;
+        if (spool.SpoolRemainings is { Count: > 0 })
+        {
+            decimal value = 0m;
+            foreach (var remaining in spool.SpoolRemainings)
+            {
+                var clamped = Math.Max(0, Math.Min(remaining, spool.SpoolWeightGrams));
+                value += spool.PricePerSpool * clamped / spool.SpoolWeightGrams;
+            }
+            return value;
+        }
+        if (spool.Quantity <= 0) return 0m;
+        var legacyRemaining = Math.Max(0, Math.Min(spool.RemainingGrams, spool.SpoolWeightGrams));
+        return spool.PricePerSpool * legacyRemaining / spool.SpoolWeightGrams * spool.Quantity;
+    }
+
     public static decimal CalculateInventoryValue(InventoryData data)
     {
-        decimal total = 0;
+        decimal total = 0m;
+        foreach (var spool in data.Spools.Where(s => s.Quantity > 0)) total += SpoolRemainingValue(spool);
+        foreach (var nozzle in data.Nozzles.Where(n => n.Quantity > 0)) total += nozzle.PricePerUnit * nozzle.Quantity;
+        return total;
+    }
+
+    public static decimal CalculateInventoryFullValue(InventoryData data)
+    {
+        decimal total = 0m;
         foreach (var spool in data.Spools.Where(s => s.Quantity > 0)) total += spool.PricePerSpool * spool.Quantity;
         foreach (var nozzle in data.Nozzles.Where(n => n.Quantity > 0)) total += nozzle.PricePerUnit * nozzle.Quantity;
         return total;

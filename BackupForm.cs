@@ -20,8 +20,8 @@ internal sealed class BackupForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = false;
         MaximizeBox = false;
-        BackColor = Color.FromArgb(12, 12, 13);
-        ForeColor = Color.FromArgb(246, 246, 247);
+        BackColor = Theme.Ink;
+        ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9);
 
         var heading = new Label
@@ -31,8 +31,8 @@ internal sealed class BackupForm : Form
             Height = 48,
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(16, 0, 16, 0),
-            ForeColor = Color.FromArgb(157, 157, 163),
-            BackColor = Color.FromArgb(23, 23, 25)
+            ForeColor = Theme.Muted,
+            BackColor = Theme.Panel
         };
         list.Dock = DockStyle.Fill;
         list.View = View.Details;
@@ -40,9 +40,10 @@ internal sealed class BackupForm : Form
         list.HideSelection = false;
         list.MultiSelect = false;
         list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
-        list.BackColor = Color.FromArgb(39, 39, 42);
-        list.ForeColor = Color.FromArgb(246, 246, 247);
+        list.BackColor = Theme.Raised;
+        list.ForeColor = Theme.Text;
         list.BorderStyle = BorderStyle.FixedSingle;
+        list.AccessibleName = "Available inventory backups";
         list.Columns.Add("Saved", 190);
         list.Columns.Add("Filament", 80, HorizontalAlignment.Right);
         list.Columns.Add("Nozzles", 80, HorizontalAlignment.Right);
@@ -69,18 +70,20 @@ internal sealed class BackupForm : Form
             Height = 58,
             FlowDirection = FlowDirection.RightToLeft,
             Padding = new Padding(8),
-            BackColor = Color.FromArgb(23, 23, 25)
+            BackColor = Theme.Panel
         };
         var restore = new Button
         {
             Text = "Restore selected",
             Size = new Size(130, 36),
-            BackColor = Color.FromArgb(247, 247, 248),
-            ForeColor = Color.FromArgb(12, 12, 13),
+            BackColor = Theme.Accent,
+            ForeColor = Theme.Ink,
             FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9, FontStyle.Bold)
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            AccessibleName = "Restore selected backup"
         };
         restore.FlatAppearance.BorderSize = 0;
+        MainForm.AddFocusCue(restore);
         MainForm.MakeRounded(restore, 18);
         restore.Click += (_, _) => AcceptSelection();
         var cancel = new Button
@@ -88,11 +91,13 @@ internal sealed class BackupForm : Form
             Text = "Cancel",
             DialogResult = DialogResult.Cancel,
             Size = new Size(90, 36),
-            BackColor = Color.FromArgb(39, 39, 42),
-            ForeColor = Color.FromArgb(246, 246, 247),
-            FlatStyle = FlatStyle.Flat
+            BackColor = Theme.Raised,
+            ForeColor = Theme.Text,
+            FlatStyle = FlatStyle.Flat,
+            AccessibleName = "Cancel"
         };
-        cancel.FlatAppearance.BorderColor = Color.FromArgb(58, 58, 62);
+        cancel.FlatAppearance.BorderColor = Theme.Line;
+        MainForm.AddFocusCue(cancel);
         MainForm.MakeRounded(cancel, 18);
         buttons.Controls.Add(restore);
         buttons.Controls.Add(cancel);

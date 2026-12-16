@@ -5,10 +5,41 @@ namespace NiasWorkshop;
 
 public sealed class InventoryData
 {
+    public int SchemaVersion { get; set; }
     public List<Spool> Spools { get; set; } = [];
     public List<NozzleStock> Nozzles { get; set; } = [];
     public List<ShoppingItem> ShoppingList { get; set; } = [];
     public List<HistoryEvent> History { get; set; } = [];
+    public HistoryTotals HistoryTotals { get; set; } = new();
+}
+
+internal static class InventoryMigrations
+{
+    public const int CurrentVersion = 1;
+
+    // Snapshot format migration. Version 0 is every build up to 1.2 (no version
+    // field); v1 adds the schema marker and relies on NormalizeTotals for totals.
+    public static void Apply(InventoryData data)
+    {
+        if (data.SchemaVersion < 1) data.SchemaVersion = 1;
+        data.SchemaVersion = CurrentVersion;
+    }
+}
+
+public sealed class HistoryTotals
+{
+    public long TotalFilamentUsedGrams { get; set; }
+    public decimal TotalPurchaseSpend { get; set; }
+    public int PurchaseCount { get; set; }
+    public Dictionary<string, MonthHistoryTotals> Months { get; set; } = new();
+}
+
+public sealed class MonthHistoryTotals
+{
+    public long FilamentUsedGrams { get; set; }
+    public int FilamentUseEvents { get; set; }
+    public decimal PurchaseSpend { get; set; }
+    public int PurchaseEvents { get; set; }
 }
 
 public sealed class HistoryEvent

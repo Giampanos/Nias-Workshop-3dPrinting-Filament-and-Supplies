@@ -15,8 +15,8 @@ internal sealed class AboutForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = false;
         MaximizeBox = false;
-        BackColor = Color.FromArgb(12, 12, 13);
-        ForeColor = Color.FromArgb(246, 246, 247);
+        BackColor = Theme.Ink;
+        ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9);
 
         var heading = new Label
@@ -25,7 +25,7 @@ internal sealed class AboutForm : Form
             Location = new Point(22, 18),
             Size = new Size(440, 32),
             Font = new Font("Segoe UI Semibold", 15, FontStyle.Bold),
-            ForeColor = Color.FromArgb(246, 246, 247)
+            ForeColor = Theme.Text
         };
         var subheading = new Label
         {
@@ -33,7 +33,7 @@ internal sealed class AboutForm : Form
             Location = new Point(24, 50),
             Size = new Size(440, 20),
             Font = new Font("Segoe UI", 8, FontStyle.Bold),
-            ForeColor = Color.FromArgb(157, 157, 163)
+            ForeColor = Theme.Muted
         };
         var info = new Label
         {
@@ -47,7 +47,7 @@ internal sealed class AboutForm : Form
                 @"HKCU\Software\NiasWorkshop for missing-stream warnings. Low-stock thresholds are also stored there.",
             Location = new Point(24, 84),
             Size = new Size(440, 220),
-            ForeColor = Color.FromArgb(200, 200, 205),
+            ForeColor = Theme.SoftText,
             UseCompatibleTextRendering = true
         };
         var ok = new Button
@@ -56,12 +56,14 @@ internal sealed class AboutForm : Form
             DialogResult = DialogResult.OK,
             Size = new Size(96, 34),
             Location = new Point(372, 308),
-            BackColor = Color.FromArgb(247, 247, 248),
-            ForeColor = Color.FromArgb(12, 12, 13),
+            BackColor = Theme.Accent,
+            ForeColor = Theme.Ink,
             FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9, FontStyle.Bold)
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            AccessibleName = "OK"
         };
         ok.FlatAppearance.BorderSize = 0;
+        MainForm.AddFocusCue(ok);
         MainForm.MakeRounded(ok, 17);
         Controls.AddRange([heading, subheading, info, ok]);
         AcceptButton = ok;

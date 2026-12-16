@@ -20,6 +20,7 @@ internal sealed class SpendMonth
 }
 
 // Bounded event log stored inside the inventory snapshot (and therefore inside the EXE ADS data).
+// Lifetime and monthly totals live in HistoryTotals so they survive when old events roll off the cap.
 internal static class HistoryOperations
 {
     public const int MaxEvents = 500;
@@ -27,6 +28,9 @@ internal static class HistoryOperations
     public const string TypeSpoolFinished = "SpoolFinished";
     public const string TypePurchase = "Purchase";
     public const string TypeRestore = "Restore";
+    public const string TypeAdded = "Added";
+    public const string TypeEdited = "Edited";
+    public const string TypeDeleted = "Deleted";
 
     public static void Normalize(List<HistoryEvent>? history)
     {
@@ -54,13 +58,52 @@ internal static class HistoryOperations
             history.RemoveRange(0, history.Count - MaxEvents);
     }
 
+    public static void NormalizeTotals(InventoryData data)
+    {
+        if (data.HistoryTotals is null) data.HistoryTotals = new HistoryTotals();
+        var totals = data.HistoryTotals;
+        if (totals.Months is null) totals.Months = new Dictionary<string, MonthHistoryTotals>();
+
+        foreach (var key in totals.Months.Keys.ToList())
+        {
+            var month = totals.Months[key];
+            if (month is null)
+            {
+                totals.Months.Remove(key);
+                continue;
+            }
+            month.FilamentUsedGrams = Math.Max(0, month.FilamentUsedGrams);
+            month.FilamentUseEvents = Math.Max(0, month.FilamentUseEvents);
+            month.PurchaseSpend = Math.Max(0m, month.PurchaseSpend);
+            month.PurchaseEvents = Math.Max(0, month.PurchaseEvents);
+        }
+        totals.TotalFilamentUsedGrams = Math.Max(0, totals.TotalFilamentUsedGrams);
+        totals.TotalPurchaseSpend = Math.Max(0m, totals.TotalPurchaseSpend);
+        totals.PurchaseCount = Math.Max(0, totals.PurchaseCount);
+
+        // Older snapshots (and backups from before HistoryTotals existed) only have the event log.
+        // Backfill once from retained events when the totals block is empty.
+        if (IsEmpty(totals) && data.History is { Count: > 0 } && data.History.Any(IsAccountedEvent))
+            RebuildTotals(data);
+    }
+
     public static HistoryEvent Add(InventoryData data, HistoryEvent entry)
     {
         if (data.History is null) data.History = new List<HistoryEvent>();
+        var totals = EnsureTotals(data);
         data.History.Add(entry);
+        Accumulate(totals, entry);
         if (data.History.Count > MaxEvents)
             data.History.RemoveRange(0, data.History.Count - MaxEvents);
         return entry;
+    }
+
+    public static void Remove(InventoryData data, HistoryEvent? entry)
+    {
+        if (entry is null || data.History is null) return;
+        var removed = data.History.RemoveAll(item => item.Id == entry.Id);
+        if (removed > 0 && data.HistoryTotals is not null)
+            Subtract(data.HistoryTotals, entry);
     }
 
     public static string FormatTimestamp(DateTime? timestamp)
@@ -123,12 +166,21 @@ internal static class HistoryOperations
     public static HistoryEvent RecordPurchase(InventoryData data, ShoppingPurchaseResult result, DateTime? timestamp = null)
     {
         var item = result.PurchasedItem;
-        var isFilament = result.AddedSpool is not null;
-        var quantity = isFilament ? result.AddedSpool!.Quantity : result.AddedNozzle!.Quantity;
+        var isFilament = result.IsFilament || result.AddedSpool is not null || result.MergedSpool is not null;
+        var purchasedQuantity = result.PurchasedQuantity > 0
+            ? result.PurchasedQuantity
+            : isFilament
+                ? result.AddedSpool?.Quantity ?? result.MergedSpool?.Quantity ?? 0
+                : result.AddedNozzle?.Quantity ?? result.MergedNozzle?.Quantity ?? 0;
+        var quantity = Math.Max(0, purchasedQuantity);
         var unitPrice = item is null ? 0m : InventoryOperations.ShoppingItemUnitPrice(item);
-        var brand = isFilament ? result.AddedSpool!.Brand : result.AddedNozzle!.PrinterBrand;
-        var type = isFilament ? result.AddedSpool!.Type : result.AddedNozzle!.System;
-        var color = isFilament ? result.AddedSpool!.Color : "";
+        var brand = isFilament
+            ? (result.AddedSpool ?? result.MergedSpool)?.Brand ?? ""
+            : (result.AddedNozzle ?? result.MergedNozzle)?.PrinterBrand ?? "";
+        var type = isFilament
+            ? (result.AddedSpool ?? result.MergedSpool)?.Type ?? ""
+            : (result.AddedNozzle ?? result.MergedNozzle)?.System ?? "";
+        var color = isFilament ? (result.AddedSpool ?? result.MergedSpool)?.Color ?? "" : "";
         var entry = new HistoryEvent
         {
             TimestampUtc = FormatTimestamp(timestamp),
@@ -137,8 +189,8 @@ internal static class HistoryOperations
             Brand = brand,
             Type = type,
             Color = color,
-            Quantity = Math.Max(0, quantity),
-            Amount = Math.Max(0m, unitPrice) * Math.Max(0, quantity),
+            Quantity = quantity,
+            Amount = Math.Max(0m, unitPrice) * quantity,
             Summary = isFilament
                 ? $"Purchased {quantity} spool{(quantity == 1 ? "" : "s")} of {brand} {type} · {color}"
                 : $"Purchased {quantity} nozzle{(quantity == 1 ? "" : "s")} of {brand} {type}",
@@ -155,6 +207,20 @@ internal static class HistoryOperations
             EventType = TypeRestore,
             Category = "Backup",
             Summary = string.IsNullOrWhiteSpace(summary) ? "Restored backup" : summary.Trim(),
+            Quantity = 1
+        };
+        return Add(data, entry);
+    }
+
+    public static HistoryEvent RecordChange(InventoryData data, string eventType, string category, string summary, string notes = "", DateTime? timestamp = null)
+    {
+        var entry = new HistoryEvent
+        {
+            TimestampUtc = FormatTimestamp(timestamp),
+            EventType = eventType ?? "",
+            Category = category ?? "",
+            Summary = string.IsNullOrWhiteSpace(summary) ? "" : summary.Trim(),
+            Notes = notes ?? "",
             Quantity = 1
         };
         return Add(data, entry);
@@ -183,48 +249,158 @@ internal static class HistoryOperations
 
     public static List<FilamentUsageMonth> FilamentUsageByMonth(InventoryData data)
     {
-        if (data.History is null) return new List<FilamentUsageMonth>();
-        return data.History
-            .Where(entry => string.Equals(entry.EventType, TypeUsed, StringComparison.OrdinalIgnoreCase) && entry.Grams > 0)
-            .Select(entry => new { entry, Timestamp = ParseTimestampUtc(entry.TimestampUtc) })
-            .Where(item => item.Timestamp.HasValue)
-            .GroupBy(item => item.Timestamp!.Value.ToString("yyyy-MM", CultureInfo.InvariantCulture))
-            .OrderByDescending(group => group.Key, StringComparer.Ordinal)
-            .Select(group => new FilamentUsageMonth
+        var totals = EnsureTotals(data);
+        return totals.Months
+            .Where(pair => pair.Value is not null && pair.Value.FilamentUseEvents > 0)
+            .OrderByDescending(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new FilamentUsageMonth
             {
-                Month = group.Key,
-                Grams = group.Sum(item => (long)item.entry.Grams),
-                Events = group.Count()
+                Month = pair.Key,
+                Grams = pair.Value.FilamentUsedGrams,
+                Events = pair.Value.FilamentUseEvents
             })
             .ToList();
     }
 
     public static List<SpendMonth> SpendByMonth(InventoryData data)
     {
-        if (data.History is null) return new List<SpendMonth>();
-        return data.History
-            .Where(entry => string.Equals(entry.EventType, TypePurchase, StringComparison.OrdinalIgnoreCase))
-            .Select(entry => new { entry, Timestamp = ParseTimestampUtc(entry.TimestampUtc) })
-            .Where(item => item.Timestamp.HasValue)
-            .GroupBy(item => item.Timestamp!.Value.ToString("yyyy-MM", CultureInfo.InvariantCulture))
-            .OrderByDescending(group => group.Key, StringComparer.Ordinal)
-            .Select(group => new SpendMonth
+        var totals = EnsureTotals(data);
+        return totals.Months
+            .Where(pair => pair.Value is not null && pair.Value.PurchaseEvents > 0)
+            .OrderByDescending(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new SpendMonth
             {
-                Month = group.Key,
-                Amount = group.Sum(item => item.entry.Amount),
-                Purchases = group.Count()
+                Month = pair.Key,
+                Amount = pair.Value.PurchaseSpend,
+                Purchases = pair.Value.PurchaseEvents
             })
             .ToList();
     }
 
-    public static long TotalFilamentUsed(InventoryData data) =>
-        data.History?.Where(entry => string.Equals(entry.EventType, TypeUsed, StringComparison.OrdinalIgnoreCase))
-            .Sum(entry => (long)Math.Max(0, entry.Grams)) ?? 0;
+    public static long TotalFilamentUsed(InventoryData data) => EnsureTotals(data).TotalFilamentUsedGrams;
 
-    public static decimal TotalPurchaseSpend(InventoryData data) =>
-        data.History?.Where(entry => string.Equals(entry.EventType, TypePurchase, StringComparison.OrdinalIgnoreCase))
-            .Sum(entry => Math.Max(0m, entry.Amount)) ?? 0m;
+    public static decimal TotalPurchaseSpend(InventoryData data) => EnsureTotals(data).TotalPurchaseSpend;
 
-    public static int PurchaseCount(InventoryData data) =>
-        data.History?.Count(entry => string.Equals(entry.EventType, TypePurchase, StringComparison.OrdinalIgnoreCase)) ?? 0;
+    public static int PurchaseCount(InventoryData data) => EnsureTotals(data).PurchaseCount;
+
+    private static HistoryTotals EnsureTotals(InventoryData data)
+    {
+        if (data.HistoryTotals is null) data.HistoryTotals = new HistoryTotals();
+        if (data.HistoryTotals.Months is null) data.HistoryTotals.Months = new Dictionary<string, MonthHistoryTotals>();
+        if (IsEmpty(data.HistoryTotals) && data.History is { Count: > 0 } && data.History.Any(IsAccountedEvent))
+            RebuildTotals(data);
+        return data.HistoryTotals;
+    }
+
+    private static void RebuildTotals(InventoryData data)
+    {
+        var totals = new HistoryTotals();
+        if (data.History is not null)
+            foreach (var entry in data.History)
+                Accumulate(totals, entry);
+        data.HistoryTotals = totals;
+    }
+
+    private static bool IsEmpty(HistoryTotals totals) =>
+        totals.TotalFilamentUsedGrams == 0 &&
+        totals.TotalPurchaseSpend == 0m &&
+        totals.PurchaseCount == 0 &&
+        totals.Months.Count == 0;
+
+    private static bool IsAccountedEvent(HistoryEvent entry)
+    {
+        if (entry is null) return false;
+        var type = (entry.EventType ?? "").Trim();
+        return string.Equals(type, TypeUsed, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(type, TypePurchase, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void Accumulate(HistoryTotals totals, HistoryEvent entry)
+    {
+        if (totals.Months is null) totals.Months = new Dictionary<string, MonthHistoryTotals>();
+        var type = (entry.EventType ?? "").Trim();
+        var isUsed = string.Equals(type, TypeUsed, StringComparison.OrdinalIgnoreCase) && Math.Max(0, entry.Grams) > 0;
+        var isPurchase = string.Equals(type, TypePurchase, StringComparison.OrdinalIgnoreCase);
+        if (!isUsed && !isPurchase) return;
+
+        var monthKey = MonthKey(entry.TimestampUtc);
+        MonthHistoryTotals? month = null;
+        if (monthKey is not null)
+        {
+            if (!totals.Months.TryGetValue(monthKey, out month) || month is null)
+            {
+                month = new MonthHistoryTotals();
+                totals.Months[monthKey] = month;
+            }
+        }
+
+        if (isUsed)
+        {
+            var grams = Math.Max(0, entry.Grams);
+            totals.TotalFilamentUsedGrams += grams;
+            if (month is not null)
+            {
+                month.FilamentUsedGrams += grams;
+                month.FilamentUseEvents++;
+            }
+        }
+        else
+        {
+            var amount = Math.Max(0m, entry.Amount);
+            totals.TotalPurchaseSpend += amount;
+            totals.PurchaseCount++;
+            if (month is not null)
+            {
+                month.PurchaseSpend += amount;
+                month.PurchaseEvents++;
+            }
+        }
+    }
+
+    private static void Subtract(HistoryTotals totals, HistoryEvent entry)
+    {
+        if (totals.Months is null) totals.Months = new Dictionary<string, MonthHistoryTotals>();
+        var type = (entry.EventType ?? "").Trim();
+        var isUsed = string.Equals(type, TypeUsed, StringComparison.OrdinalIgnoreCase) && Math.Max(0, entry.Grams) > 0;
+        var isPurchase = string.Equals(type, TypePurchase, StringComparison.OrdinalIgnoreCase);
+        if (!isUsed && !isPurchase) return;
+
+        var monthKey = MonthKey(entry.TimestampUtc);
+        totals.Months.TryGetValue(monthKey ?? "", out var month);
+
+        if (isUsed)
+        {
+            var grams = Math.Max(0, entry.Grams);
+            totals.TotalFilamentUsedGrams = Math.Max(0, totals.TotalFilamentUsedGrams - grams);
+            if (month is not null)
+            {
+                month.FilamentUsedGrams = Math.Max(0, month.FilamentUsedGrams - grams);
+                month.FilamentUseEvents = Math.Max(0, month.FilamentUseEvents - 1);
+            }
+        }
+        else
+        {
+            var amount = Math.Max(0m, entry.Amount);
+            totals.TotalPurchaseSpend = Math.Max(0m, totals.TotalPurchaseSpend - amount);
+            totals.PurchaseCount = Math.Max(0, totals.PurchaseCount - 1);
+            if (month is not null)
+            {
+                month.PurchaseSpend = Math.Max(0m, month.PurchaseSpend - amount);
+                month.PurchaseEvents = Math.Max(0, month.PurchaseEvents - 1);
+            }
+        }
+
+        if (monthKey is not null && month is not null &&
+            month.FilamentUsedGrams == 0 && month.FilamentUseEvents == 0 &&
+            month.PurchaseSpend == 0m && month.PurchaseEvents == 0)
+        {
+            totals.Months.Remove(monthKey);
+        }
+    }
+
+    private static string? MonthKey(string? timestampUtc)
+    {
+        var timestamp = ParseTimestampUtc(timestampUtc);
+        return timestamp?.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    }
 }

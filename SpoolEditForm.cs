@@ -17,12 +17,12 @@ internal sealed class SpoolEditForm : Form
         public Button RemoveButton { get; set; } = new();
     }
 
-    private readonly Color ink = Color.FromArgb(12, 12, 13);
-    private readonly Color panelColor = Color.FromArgb(23, 23, 25);
-    private readonly Color raised = Color.FromArgb(39, 39, 42);
-    private readonly Color lineColor = Color.FromArgb(58, 58, 62);
-    private readonly Color textColor = Color.FromArgb(246, 246, 247);
-    private readonly Color mutedColor = Color.FromArgb(157, 157, 163);
+    private readonly Color ink = Theme.Ink;
+    private readonly Color panelColor = Theme.Panel;
+    private readonly Color raised = Theme.Raised;
+    private readonly Color lineColor = Theme.Line;
+    private readonly Color textColor = Theme.Text;
+    private readonly Color mutedColor = Theme.Muted;
 
     private readonly ComboBox brandCombo = new();
     private readonly ComboBox typeCombo = new();
@@ -192,12 +192,14 @@ internal sealed class SpoolEditForm : Form
             Text = "Save",
             DialogResult = DialogResult.OK,
             Size = new Size(100, 36),
-            BackColor = Color.FromArgb(247, 247, 248),
+            BackColor = Theme.Accent,
             ForeColor = ink,
             FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9, FontStyle.Bold)
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            AccessibleName = "Save"
         };
         save.FlatAppearance.BorderSize = 0;
+        MainForm.AddFocusCue(save);
         MainForm.MakeRounded(save, 18);
         var cancel = new Button
         {
@@ -206,9 +208,11 @@ internal sealed class SpoolEditForm : Form
             Size = new Size(90, 36),
             BackColor = raised,
             ForeColor = textColor,
-            FlatStyle = FlatStyle.Flat
+            FlatStyle = FlatStyle.Flat,
+            AccessibleName = "Cancel"
         };
         cancel.FlatAppearance.BorderColor = lineColor;
+        MainForm.AddFocusCue(cancel);
         MainForm.MakeRounded(cancel, 18);
         var addFullSpool = new Button
         {
@@ -217,9 +221,11 @@ internal sealed class SpoolEditForm : Form
             BackColor = raised,
             ForeColor = textColor,
             FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9)
+            Font = new Font("Segoe UI", 9),
+            AccessibleName = "Add full spool"
         };
         addFullSpool.FlatAppearance.BorderColor = lineColor;
+        MainForm.AddFocusCue(addFullSpool);
         MainForm.MakeRounded(addFullSpool, 18);
         addFullSpool.Click += (_, _) => AddSpoolRow((int)weightInput.Value);
         buttons.Controls.Add(save);
@@ -311,9 +317,10 @@ internal sealed class SpoolEditForm : Form
             Text = name,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            ForeColor = Color.FromArgb(175, 190, 181)
+            ForeColor = Theme.FieldLabel
         };
         table.Controls.Add(label, 0, row);
+        control.AccessibleName = name;
         control.Margin = new Padding(3, 4, 3, 4);
         table.Controls.Add(control, 1, row);
     }
@@ -347,18 +354,21 @@ internal sealed class SpoolEditForm : Form
             BackColor = panelColor,
             ForeColor = textColor,
             BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Segoe UI", 9)
+            Font = new Font("Segoe UI", 9),
+            AccessibleName = "Remaining grams for spool " + (spoolRows.Count + 1)
         };
         var remove = new Button
         {
             Text = "Remove",
             Size = new Size(68, 28),
-            BackColor = Color.FromArgb(52, 52, 56),
-            ForeColor = Color.FromArgb(235, 146, 146),
+            BackColor = Theme.Hover,
+            ForeColor = Theme.Danger,
             FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 8)
+            Font = new Font("Segoe UI", 8),
+            AccessibleName = "Remove spool " + (spoolRows.Count + 1)
         };
         remove.FlatAppearance.BorderColor = lineColor;
+        MainForm.AddFocusCue(remove);
         var row = new SpoolRow { Panel = panel, Label = label, GramsLabel = gramsLabel, Grams = amount, RemoveButton = remove };
         amount.ValueChanged += (_, _) => RelabelRows();
         remove.Click += (_, _) => RemoveSpoolRow(row);
@@ -388,7 +398,11 @@ internal sealed class SpoolEditForm : Form
             lowest = grams;
         }
         for (var i = 0; i < spoolRows.Count; i++)
+        {
             spoolRows[i].Label.Text = i == openIndex ? $"Spool {i + 1}  ·  open" : $"Spool {i + 1}";
+            spoolRows[i].Grams.AccessibleName = $"Remaining grams for spool {i + 1}";
+            spoolRows[i].RemoveButton.AccessibleName = $"Remove spool {i + 1}";
+        }
         emptyLabel.Visible = spoolRows.Count == 0;
         ResizeSpoolRows();
     }

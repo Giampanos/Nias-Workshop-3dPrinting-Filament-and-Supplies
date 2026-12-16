@@ -38,11 +38,15 @@
   <ItemGroup>
     <Compile Include="AboutForm.cs" />
     <Compile Include="BackupForm.cs" />
+    <Compile Include="Diagnostics.cs" />
     <Compile Include="EmbeddedStore.cs" />
     <Compile Include="EntryForm.cs" />
     <Compile Include="ExportService.cs" />
     <Compile Include="HistoryOperations.cs" />
+    <Compile Include="ImportService.cs" />
+    <Compile Include="InsightsService.cs" />
     <Compile Include="InventoryOperations.cs" />
+    <Compile Include="LabelService.cs" />
     <Compile Include="MainForm.cs" />
     <Compile Include="MainForm.DialogActions.cs" />
     <Compile Include="MainForm.InventoryActions.cs" />
@@ -54,6 +58,9 @@
     <Compile Include="Settings.cs" />
     <Compile Include="SpoolEditForm.cs" />
     <Compile Include="SpoolInventory.cs" />
+    <Compile Include="StorageChecks.cs" />
+    <Compile Include="Theme.cs" />
+    <Compile Include="ViewLogic.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="app.manifest" />

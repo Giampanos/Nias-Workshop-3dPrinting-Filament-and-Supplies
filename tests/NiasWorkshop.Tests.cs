@@ -35,14 +35,31 @@ namespace NiasWorkshop.Tests
             Run("EmbeddedStore rejects invalid backup files", InvalidBackupFiles);
             Run("EmbeddedStore backup selection and restore", BackupSelectionAndRestore);
             Run("InventoryOperations shopping purchase conversion", ShoppingPurchaseConversion);
+            Run("InventoryOperations shopping purchase merge and undo", ShoppingPurchaseMerge);
             Run("InventoryOperations duplicate filament/nozzle merge", DuplicateMerging);
             Run("LowStockSettings configurable thresholds", ConfigurableLowStock);
             Run("InventoryOperations add low-stock to shopping list", AddLowStockToShoppingList);
             Run("InventoryOperations usage history events", UsageHistoryEvents);
             Run("HistoryOperations monthly insights and event cap", HistoryInsightsAndBound);
+            Run("HistoryOperations lifetime totals beyond event cap", HistoryLifetimeTotals);
+            Run("InventoryOperations remaining-value calculation", RemainingValueCalculation);
             Run("ExportService text, CSV and shopping list", ExportFormats);
+            Run("MainForm startup size and window placement clamping", WindowSizing);
             Run("AppInfo version and runtime metadata", AppInfoMetadata);
             Run("InventoryWarning missing-stream detection", MissingStreamWarning);
+            Run("DpiScale rounds device DPI to pixels", DpiScaling);
+            Run("EmbeddedStore save conflict detection", SaveConflictDetection);
+            Run("EmbeddedStore backup recovery metadata", BackupRecoveryMetadata);
+            Run("BackupReminder interval and change maths", BackupReminderMaths);
+            Run("Inventory schema migration", SchemaMigration);
+            Run("ImportService CSV parse and merge round-trip", CsvImportRoundTrip);
+            Run("InsightsService run-out forecast and brand usage", InsightsForecast);
+            Run("LabelService spool labels", SpoolLabels);
+            Run("ExportService history and shopping CSV", HistoryAndShoppingCsv);
+            Run("ViewLogic filtering, sorting and empty messages", ViewLogicFiltering);
+            Run("StorageChecks storage location warnings", StorageLocationWarnings);
+            Run("Theme high-contrast palette resolution", ThemePalette);
+            Run("PrintService page footer", PageFooterText);
 
             Console.WriteLine();
             Console.WriteLine($"Passed: {passed}, Failed: {failed}");
@@ -581,6 +598,86 @@ namespace NiasWorkshop.Tests
                 "Unknown shopping item should not convert");
         }
 
+        private static void ShoppingPurchaseMerge()
+        {
+            var data = new InventoryData();
+            var existingSpool = new Spool
+            {
+                Brand = "Bambu Lab",
+                Type = "PLA Basic",
+                Color = "Black",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                SpoolRemainings = [400],
+                PricePerSpool = 20m,
+                Notes = "existing"
+            };
+            SpoolInventory.Sync(existingSpool);
+            data.Spools.Add(existingSpool);
+            var filamentItem = new ShoppingItem
+            {
+                Name = "Bambu Lab PLA Basic · Black",
+                Category = "Filament",
+                Brand = " bambu lab ",
+                Type = "pla basic",
+                Color = "BLACK",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                Quantity = 2,
+                PricePerSpool = 21.5m,
+                Unit = "spools"
+            };
+            var existingNozzle = new NozzleStock
+            {
+                PrinterBrand = "Bambu Lab",
+                System = "A1",
+                Diameter = "0.4 mm",
+                Material = "Brass",
+                Quantity = 1,
+                PricePerUnit = 9m
+            };
+            data.Nozzles.Add(existingNozzle);
+            var nozzleItem = new ShoppingItem
+            {
+                Name = "Bambu Lab A1 · 0.4 mm Brass",
+                Category = "Nozzle",
+                Brand = "Bambu Lab",
+                Type = "A1",
+                Diameter = "0.4 mm",
+                Material = "Brass",
+                Quantity = 3,
+                PricePerUnit = 9.5m,
+                Unit = "pcs"
+            };
+            data.ShoppingList.AddRange([filamentItem, nozzleItem]);
+            Assert(InventoryOperations.FindDuplicateSpoolForPurchase(data, filamentItem)?.Id == existingSpool.Id,
+                "Matching shopping filament should find existing spool");
+            Assert(InventoryOperations.FindDuplicateNozzleForPurchase(data, nozzleItem)?.Id == existingNozzle.Id,
+                "Matching shopping nozzle should find existing nozzle");
+
+            var timestamp = new DateTime(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc);
+            var filamentResult = InventoryOperations.ConvertShoppingItemToInventory(data, filamentItem.Id, timestamp, mergeWithExisting: true);
+            Assert(filamentResult?.MergedSpool?.Id == existingSpool.Id && filamentResult.AddedSpool is null,
+                "Merged purchase should reuse the existing spool entry");
+            AssertSequence(existingSpool.SpoolRemainings, 400, 1000, 1000);
+            Assert(data.Spools.Count == 1, "Merged purchase should not add a duplicate spool");
+            Assert(HistoryOperations.TotalPurchaseSpend(data) == 43.0m, "Merged purchase should still record purchase spend");
+            InventoryOperations.UndoShoppingPurchase(data, filamentResult!);
+            AssertSequence(existingSpool.SpoolRemainings, 400);
+            Assert(data.ShoppingList.Any(s => s.Id == filamentItem.Id), "Undo merged purchase should restore the shopping item");
+            Assert(data.History.Count == 0 && HistoryOperations.TotalPurchaseSpend(data) == 0m,
+                "Undo merged purchase should remove its history event and totals");
+
+            var nozzleResult = InventoryOperations.ConvertShoppingItemToInventory(data, nozzleItem.Id, timestamp, mergeWithExisting: true);
+            Assert(nozzleResult?.MergedNozzle?.Id == existingNozzle.Id && existingNozzle.Quantity == 4,
+                "Merged nozzle purchase should add quantity to the existing nozzle");
+            Assert(data.Nozzles.Count == 1, "Merged nozzle purchase should not add a duplicate nozzle");
+            InventoryOperations.UndoShoppingPurchase(data, nozzleResult!);
+            Assert(existingNozzle.Quantity == 1 && data.Nozzles.Count == 1,
+                "Undo merged nozzle purchase should restore the previous nozzle quantity");
+            Assert(data.ShoppingList.Any(s => s.Id == nozzleItem.Id), "Undo merged nozzle purchase should restore the shopping item");
+        }
+
         private static void DuplicateMerging()
         {
             var data = new InventoryData();
@@ -782,6 +879,34 @@ namespace NiasWorkshop.Tests
             var addedIds = result.Added.Select(i => i.Id).ToList();
             InventoryOperations.RemoveShoppingItems(data, result.Added);
             Assert(addedIds.All(id => data.ShoppingList.All(i => i.Id != id)), "Removing added items should roll back the low-stock action");
+
+            var weightData = new InventoryData();
+            var halfKilo = new Spool
+            {
+                Brand = "LowBrand",
+                Type = "PLA",
+                Color = "Red",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 500,
+                SpoolRemainings = [100]
+            };
+            SpoolInventory.Sync(halfKilo);
+            weightData.Spools.Add(halfKilo);
+            weightData.ShoppingList.Add(new ShoppingItem
+            {
+                Name = "LowBrand PLA · Red 1 kg",
+                Category = "Filament",
+                Brand = "LowBrand",
+                Type = "PLA",
+                Color = "Red",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                Quantity = 1,
+                Unit = "spools"
+            });
+            var weightResult = InventoryOperations.AddLowStockToShoppingList(weightData, new LowStockSettings(), timestamp);
+            Assert(weightResult.Added.Count == 1 && weightResult.AlreadyOnList == 0,
+                "Different spool weights should not be treated as already listed");
         }
 
         private static void UsageHistoryEvents()
@@ -924,6 +1049,89 @@ namespace NiasWorkshop.Tests
                 "History cap should drop the oldest events first");
         }
 
+        private static void HistoryLifetimeTotals()
+        {
+            var data = new InventoryData();
+            for (var i = 0; i < HistoryOperations.MaxEvents + 5; i++)
+            {
+                HistoryOperations.Add(data, new HistoryEvent
+                {
+                    TimestampUtc = HistoryOperations.FormatTimestamp(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(i)),
+                    EventType = HistoryOperations.TypeUsed,
+                    Grams = 2,
+                    Quantity = 1,
+                    Summary = "Use " + i
+                });
+            }
+            HistoryOperations.Add(data, new HistoryEvent
+            {
+                TimestampUtc = HistoryOperations.FormatTimestamp(new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc)),
+                EventType = HistoryOperations.TypePurchase,
+                Quantity = 1,
+                Amount = 12.5m,
+                Summary = "Purchase"
+            });
+            Assert(data.History.Count == HistoryOperations.MaxEvents, "Event log should stay capped");
+            Assert(HistoryOperations.TotalFilamentUsed(data) == (HistoryOperations.MaxEvents + 5) * 2L,
+                "Lifetime filament usage should survive event cap roll-off");
+            Assert(HistoryOperations.TotalPurchaseSpend(data) == 12.5m && HistoryOperations.PurchaseCount(data) == 1,
+                "Lifetime purchase totals should survive event cap roll-off");
+            var usage = HistoryOperations.FilamentUsageByMonth(data);
+            Assert(usage.Any(m => m.Month == "2026-01" && m.Grams == (HistoryOperations.MaxEvents + 5) * 2L && m.Events == HistoryOperations.MaxEvents + 5),
+                "Monthly usage totals should survive event cap roll-off");
+            Assert(usage.Any(m => m.Month == "2026-02") is false, "Months without usage should not appear in usage insights");
+
+            var legacy = new InventoryData();
+            legacy.History.Add(new HistoryEvent
+            {
+                TimestampUtc = HistoryOperations.FormatTimestamp(new DateTime(2026, 3, 5, 0, 0, 0, DateTimeKind.Utc)),
+                EventType = HistoryOperations.TypeUsed,
+                Grams = 120,
+                Quantity = 1,
+                Summary = "Legacy use"
+            });
+            legacy.History.Add(new HistoryEvent
+            {
+                TimestampUtc = HistoryOperations.FormatTimestamp(new DateTime(2026, 3, 6, 0, 0, 0, DateTimeKind.Utc)),
+                EventType = HistoryOperations.TypePurchase,
+                Quantity = 1,
+                Amount = 20m,
+                Summary = "Legacy purchase"
+            });
+            HistoryOperations.NormalizeTotals(legacy);
+            Assert(HistoryOperations.TotalFilamentUsed(legacy) == 120 && HistoryOperations.TotalPurchaseSpend(legacy) == 20m &&
+                   HistoryOperations.PurchaseCount(legacy) == 1, "Legacy snapshots should backfill lifetime totals from retained events");
+
+            var withChange = new InventoryData();
+            HistoryOperations.RecordChange(withChange, HistoryOperations.TypeAdded, "Filament", "Added test");
+            Assert(withChange.History.Count == 1 && HistoryOperations.TotalFilamentUsed(withChange) == 0 &&
+                   HistoryOperations.TotalPurchaseSpend(withChange) == 0m && HistoryOperations.PurchaseCount(withChange) == 0,
+                "Non-usage/edit events should not change usage or spend totals");
+        }
+
+        private static void RemainingValueCalculation()
+        {
+            var spool = new Spool
+            {
+                PricePerSpool = 30m,
+                SpoolWeightGrams = 1000,
+                Quantity = 2,
+                SpoolRemainings = [250, 1000]
+            };
+            SpoolInventory.Sync(spool);
+            Assert(InventoryOperations.SpoolRemainingValue(spool) == 37.5m,
+                "Spool value should reflect remaining grams instead of full spool price");
+            var empty = new Spool { PricePerSpool = 30m, SpoolWeightGrams = 1000, Quantity = 0, SpoolRemainings = [] };
+            Assert(InventoryOperations.SpoolRemainingValue(empty) == 0m, "Empty spools should have no remaining value");
+            var data = new InventoryData();
+            data.Spools.Add(spool);
+            data.Nozzles.Add(new NozzleStock { Quantity = 2, PricePerUnit = 9.5m });
+            Assert(InventoryOperations.CalculateInventoryValue(data) == 56.5m,
+                "Inventory value should combine remaining spool value and nozzle value");
+            Assert(InventoryOperations.CalculateInventoryFullValue(data) == 79m,
+                "Full inventory value should remain available separately");
+        }
+
         private static void ExportFormats()
         {
             var data = new InventoryData();
@@ -974,17 +1182,23 @@ namespace NiasWorkshop.Tests
             Assert(text.IndexOf("ExportBrand", StringComparison.Ordinal) >= 0, "Text export should include in-stock filament");
             Assert(text.IndexOf("EmptyBrand", StringComparison.Ordinal) < 0, "Text export should exclude empty filament");
             Assert(text.IndexOf("TOTAL INVENTORY VALUE", StringComparison.Ordinal) >= 0, "Text export should include total value");
+            var expectedRemainingValue = 29.40m.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture);
+            Assert(text.IndexOf("Remaining value: " + expectedRemainingValue, StringComparison.Ordinal) >= 0,
+                "Text export should value filament by remaining grams");
 
             var csv = ExportService.BuildInventoryCsv(data);
             var lines = csv.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
-            Assert(lines.Length == 3, "CSV should contain a header plus two in-stock rows, got " + lines.Length);
+            Assert(lines.Length == 4, "CSV should contain a header plus all spool and nozzle rows, got " + lines.Length);
             Assert(lines[0].StartsWith("Category,Brand,Type,Color,Diameter,Material", StringComparison.Ordinal), "CSV should start with the expected header");
-            Assert(lines[1].IndexOf("\"shelf A, box \"\"1\"\"\"", StringComparison.Ordinal) >= 0, "CSV should quote commas and double embedded quotes");
-            Assert(lines[1].StartsWith("Filament,ExportBrand,PETG,Blue,1.75 mm,,1000,2,300,1200,24.50,49.00,", StringComparison.Ordinal),
-                "CSV filament row should include totals and prices");
-            Assert(lines[2].StartsWith("Nozzle,Bambu Lab,A1,,0.4 mm,Brass,,2,,,9.50,19.00,drawer 2", StringComparison.Ordinal),
+            Assert(lines[0].IndexOf("SpoolRemainings", StringComparison.Ordinal) >= 0, "CSV header should include per-spool remaining grams");
+            var filamentLine = lines.First(line => line.StartsWith("Filament,ExportBrand,", StringComparison.Ordinal));
+            Assert(filamentLine.IndexOf("\"shelf A, box \"\"1\"\"\"", StringComparison.Ordinal) >= 0, "CSV should quote commas and double embedded quotes");
+            Assert(filamentLine.StartsWith("Filament,ExportBrand,PETG,Blue,1.75 mm,,1000,2,300;900,300,1200,24.50,29.40,", StringComparison.Ordinal),
+                "CSV filament row should include per-spool values, totals, remaining value and prices");
+            var nozzleLine = lines.First(line => line.StartsWith("Nozzle,", StringComparison.Ordinal));
+            Assert(nozzleLine.StartsWith("Nozzle,Bambu Lab,A1,,0.4 mm,Brass,,2,,,,9.50,19.00,drawer 2", StringComparison.Ordinal),
                 "CSV nozzle row should map brand/system/material and price");
-            Assert(csv.IndexOf("EmptyBrand", StringComparison.Ordinal) < 0, "CSV should exclude empty filament");
+            Assert(csv.IndexOf("EmptyBrand", StringComparison.Ordinal) >= 0, "CSV should include empty filament rows");
 
             var shopping = ExportService.BuildShoppingListText(data, new DateTime(2026, 12, 15, 12, 0, 0));
             Assert(shopping.IndexOf("[Filament] Bambu Lab PLA Basic · Black — 2 spools", StringComparison.Ordinal) >= 0,
@@ -997,13 +1211,356 @@ namespace NiasWorkshop.Tests
                 "Shopping list text should include estimated total");
         }
 
+        private static void WindowSizing()
+        {
+            var laptop = NiasWorkshop.MainForm.ComputeStartupSize(new System.Drawing.Rectangle(0, 0, 1920, 1080));
+            Assert(laptop.Width == 1824 && laptop.Height == 1026, $"Startup size should fit a 1920x1080 working area, got {laptop}");
+            var large = NiasWorkshop.MainForm.ComputeStartupSize(new System.Drawing.Rectangle(0, 0, 3840, 2160));
+            Assert(large.Width == 2240 && large.Height == 1480, $"Startup size should keep the doubled default on large screens, got {large}");
+            var tiny = NiasWorkshop.MainForm.ComputeStartupSize(new System.Drawing.Rectangle(0, 0, 800, 500));
+            Assert(tiny.Width == 900 && tiny.Height == 600, $"Startup size should never go below the minimum window size, got {tiny}");
+
+            var offscreen = WindowPlacementStore.ClampToWorkingArea(
+                new System.Drawing.Rectangle(-100, -100, 3000, 2000),
+                new System.Drawing.Rectangle(0, 0, 1920, 1040));
+            Assert(offscreen == new System.Drawing.Rectangle(0, 0, 1920, 1040),
+                $"Off-screen placement should clamp to the working area, got {offscreen}");
+            var shifted = WindowPlacementStore.ClampToWorkingArea(
+                new System.Drawing.Rectangle(1800, 900, 1200, 800),
+                new System.Drawing.Rectangle(0, 0, 1920, 1040));
+            Assert(shifted == new System.Drawing.Rectangle(720, 240, 1200, 800),
+                $"Partially visible placement should stay fully on screen, got {shifted}");
+        }
+
         private static void AppInfoMetadata()
         {
-            Assert(AppInfo.VersionText().IndexOf("1.2.0", StringComparison.Ordinal) >= 0,
+            Assert(AppInfo.VersionText().IndexOf("1.3.0", StringComparison.Ordinal) >= 0,
                 "Version text should include the app version, got " + AppInfo.VersionText());
             Assert(AppInfo.RuntimeText().IndexOf(".NET Framework 4.8", StringComparison.Ordinal) >= 0,
                 "Runtime text should mention the target framework");
             Assert(!string.IsNullOrWhiteSpace(AppInfo.BuildDateText()), "Build date text should not be blank");
+        }
+
+        private static void DpiScaling()
+        {
+            Assert(DpiScale.Apply(100, 96) == 100, "96 DPI should leave sizes unchanged");
+            Assert(DpiScale.Apply(100, 120) == 125, "125% DPI should scale sizes");
+            Assert(DpiScale.Apply(100, 144) == 150, "150% DPI should scale sizes");
+            Assert(DpiScale.Apply(100, 192) == 200, "200% DPI should scale sizes");
+            Assert(DpiScale.Apply(1, 120) == 1, "Scaled sizes should never drop below one pixel");
+            Assert(Math.Abs(DpiScale.Factor(120) - 1.25f) < 0.001f, "DPI factor should be 1.25 at 120 DPI");
+            Assert(DpiScale.Factor(0) == 1f, "Invalid DPI should fall back to 1x");
+        }
+
+        private static void SaveConflictDetection()
+        {
+            var loaded = EmbeddedStore.LoadWithStatus();
+            var clone = EmbeddedStore.Clone(loaded.Data);
+            var saved = EmbeddedStore.SaveIfUnchanged(clone, loaded.Generation);
+            Assert(!saved.Conflict, "Matching generation should save without conflict");
+            Assert(saved.Generation == loaded.Generation + 1,
+                $"Expected generation {loaded.Generation + 1}, got {saved.Generation}");
+
+            var stale = EmbeddedStore.SaveIfUnchanged(clone, loaded.Generation);
+            Assert(stale.Conflict, "Stale generation should report a conflict");
+            Assert(stale.ConflictGeneration == saved.Generation,
+                $"Conflict should report current generation {saved.Generation}, got {stale.ConflictGeneration}");
+            Assert(EmbeddedStore.LoadWithStatus().Generation == saved.Generation,
+                "A conflicted save must not overwrite the newer stream");
+        }
+
+        private static void BackupRecoveryMetadata()
+        {
+            var status = EmbeddedStore.LoadWithStatus();
+            Assert(status.HasStreamData && status.HasInventoryStreams, "Saved test EXE should have inventory stream data");
+            var backups = EmbeddedStore.ListBackups();
+            Assert(backups.Count > 0, "Earlier saves should leave at least one built-in backup");
+            Assert(backups.All(b => b.SavedAtUtc.HasValue), "Every backup should record when it was written");
+            Assert(backups.Count == 1 || backups[0].SavedAtUtc >= backups[1].SavedAtUtc,
+                "Backups should be ordered newest first");
+            var prepared = BackupOperations.PrepareRestore(backups[0]);
+            Assert(prepared.Spools.Count == backups[0].Data.Spools.Count,
+                "Preparing a restore should preserve the backup contents");
+        }
+
+        private static void BackupReminderMaths()
+        {
+            var now = new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+            Assert(!BackupReminder.ShouldRemind(null, 0, 19, 3, now),
+                "First reminder should wait for enough saves");
+            Assert(BackupReminder.ShouldRemind(null, 0, BackupReminder.FirstExportGeneration, 3, now),
+                "First reminder should trigger after the generation threshold");
+            Assert(!BackupReminder.ShouldRemind(null, 0, 100, 0, now),
+                "An empty inventory should never nag for a backup");
+            Assert(!BackupReminder.ShouldRemind(now.AddDays(-13), 100, 120, 3, now),
+                "A recent backup with few changes should not remind");
+            Assert(BackupReminder.ShouldRemind(now.AddDays(-15), 100, 120, 3, now),
+                "A backup older than the reminder window should remind");
+            Assert(BackupReminder.ShouldRemind(now.AddDays(-1), 100, 100 + BackupReminder.ReminderChanges, 3, now),
+                "Many changes since the last backup should remind");
+            Assert(BackupReminder.Describe(null, now).IndexOf("No manual", StringComparison.Ordinal) >= 0,
+                "Missing backup text should explain there is no export yet");
+            Assert(BackupReminder.Describe(now.AddDays(-3), now).IndexOf("3 days ago", StringComparison.Ordinal) >= 0,
+                "Backup description should include the age in days");
+        }
+
+        private static void SchemaMigration()
+        {
+            var legacy = new InventoryData { SchemaVersion = 0 };
+            InventoryMigrations.Apply(legacy);
+            Assert(legacy.SchemaVersion == InventoryMigrations.CurrentVersion,
+                "Legacy snapshots should migrate to the current schema");
+            var future = new InventoryData { SchemaVersion = 99 };
+            InventoryMigrations.Apply(future);
+            Assert(future.SchemaVersion == InventoryMigrations.CurrentVersion,
+                "The app should stamp its own schema version on load");
+        }
+
+        private static void CsvImportRoundTrip()
+        {
+            var original = new InventoryData();
+            original.Spools.Add(new Spool
+            {
+                Brand = "ImportBrand",
+                Type = "PETG",
+                Color = "Blue",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                Quantity = 2,
+                RemainingGrams = 300,
+                SpoolRemainings = [300, 900],
+                PricePerSpool = 24.5m,
+                Notes = "shelf A, box \"1\""
+            });
+            original.Nozzles.Add(new NozzleStock
+            {
+                PrinterBrand = "Bambu Lab",
+                System = "A1",
+                Diameter = "0.4 mm",
+                Material = "Brass",
+                Quantity = 2,
+                PricePerUnit = 9.5m,
+                Notes = "drawer 2"
+            });
+
+            var parsed = ImportService.Parse(ExportService.BuildInventoryCsv(original));
+            Assert(parsed.Errors.Count == 0, "Exported CSV should import without errors: " + string.Join("; ", parsed.Errors));
+            Assert(parsed.Spools.Count == 1 && parsed.Nozzles.Count == 1, "Import should read filament and nozzle rows");
+            var spool = parsed.Spools[0];
+            Assert(spool.Brand == "ImportBrand" && spool.Type == "PETG" && spool.Color == "Blue",
+                "Imported filament identity should match the export");
+            Assert(spool.Quantity == 2 && spool.PricePerSpool == 24.5m && spool.Notes.Contains("box \"1\""),
+                "Imported filament quantity, price and quoted notes should match");
+            AssertSequence(spool.SpoolRemainings, 300, 900);
+            var nozzle = parsed.Nozzles[0];
+            Assert(nozzle.PrinterBrand == "Bambu Lab" && nozzle.System == "A1" && nozzle.Quantity == 2 && nozzle.PricePerUnit == 9.5m,
+                "Imported nozzle fields should match the export");
+
+            var target = new InventoryData();
+            target.Spools.Add(new Spool
+            {
+                Brand = "ImportBrand",
+                Type = "PETG",
+                Color = "Blue",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                Quantity = 1,
+                RemainingGrams = 500,
+                SpoolRemainings = [500]
+            });
+            var duplicate = InventoryOperations.FindDuplicateSpool(target, spool);
+            Assert(duplicate is not null, "Import should match an existing filament entry");
+            InventoryOperations.MergeSpool(duplicate!, spool);
+            Assert(duplicate!.Quantity == 3, "Merged import should sum spool quantities");
+            Assert(duplicate.PricePerSpool == 24.5m, "Merging should carry over a missing price");
+
+            var rows = ImportService.ParseRows("a,\"b,c\"\r\n\"d\"\"e\",f");
+            Assert(rows.Count == 2 && rows[0][1] == "b,c" && rows[1][0] == "d\"e",
+                "CSV parser should handle quoted commas and doubled quotes");
+            var invalid = ImportService.Parse("Name,Quantity\n");
+            Assert(invalid.Errors.Count > 0, "A file without the expected header should report an error");
+        }
+
+        private static void InsightsForecast()
+        {
+            var now = new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+            var spool = NewSpool(1, 500);
+            spool.Brand = "Acme";
+            spool.PricePerSpool = 20m;
+            var history = new List<HistoryEvent>
+            {
+                new() { EventType = HistoryOperations.TypeUsed, Brand = "Acme", Type = "PLA", Color = "Black", Grams = 100, TimestampUtc = now.AddDays(-2).ToString("O") },
+                new() { EventType = HistoryOperations.TypeUsed, Brand = "Acme", Type = "PLA", Color = "Black", Grams = 100, TimestampUtc = now.AddDays(-10).ToString("O") },
+                new() { EventType = HistoryOperations.TypeUsed, Brand = "Other", Type = "PLA", Color = "Black", Grams = 900, TimestampUtc = now.AddDays(-3).ToString("O") },
+                new() { EventType = HistoryOperations.TypeUsed, Brand = "Acme", Type = "PLA", Color = "Black", Grams = 500, TimestampUtc = now.AddDays(-60).ToString("O") }
+            };
+            var forecast = InsightsService.Forecast(spool, history, now);
+            Assert(Math.Abs(forecast.GramsPerDay - 200d / 30d) < 0.01,
+                $"Forecast should use the trailing 30 days, got {forecast.GramsPerDay:0.###} g/day");
+            Assert(forecast.RemainingGrams == 500, "Forecast should read remaining grams from the spool");
+            Assert(forecast.RunOutUtc.HasValue, "A used spool should have a projected run-out date");
+            var days = (forecast.RunOutUtc!.Value - now).TotalDays;
+            Assert(Math.Abs(days - 75) < 0.5, $"500 g at ~6.7 g/day should run out in about 75 days, got {days:0.#}");
+            Assert(InsightsService.RunOutText(forecast).IndexOf("g/day", StringComparison.Ordinal) >= 0,
+                "Run-out text should include the daily rate");
+
+            var brands = InsightsService.UsageByBrand(history, now);
+            Assert(brands.Count == 2 && brands[0].Brand == "Other" && brands[0].Grams == 900,
+                "Usage by brand should group the trailing 90 days and sort by grams");
+            var acme = brands.FirstOrDefault(brand => brand.Brand == "Acme");
+            Assert(acme is not null && acme.Grams == 700, "Brand grouping should include matching usage only");
+            Assert(InsightsService.CostPerGram(spool) == 0.02m, "Cost per gram should divide price by spool weight");
+        }
+
+        private static void SpoolLabels()
+        {
+            var data = new InventoryData();
+            data.Spools.Add(new Spool
+            {
+                Brand = "LabelBrand",
+                Type = "PLA",
+                Color = "White",
+                Diameter = "1.75 mm",
+                SpoolWeightGrams = 1000,
+                Quantity = 2,
+                RemainingGrams = 400,
+                SpoolRemainings = [400, 600],
+                PricePerSpool = 20m
+            });
+            data.Spools.Add(new Spool { Brand = "EmptyLabel", Type = "PLA", Color = "Black", Quantity = 0, SpoolRemainings = [] });
+            var labels = LabelService.BuildSpoolLabels(data, new DateTime(2026, 12, 16, 9, 30, 0));
+            Assert(labels.IndexOf("LabelBrand", StringComparison.Ordinal) >= 0, "Labels should name the filament");
+            Assert(labels.IndexOf("spool 1 of 2", StringComparison.Ordinal) >= 0, "Labels should number each physical spool");
+            Assert(labels.IndexOf("400 g remaining", StringComparison.Ordinal) >= 0, "Labels should print remaining grams");
+            var costText = InsightsService.CostPerGram(data.Spools[0]).ToString("0.000", System.Globalization.CultureInfo.CurrentCulture) + "/g";
+            Assert(labels.IndexOf(costText, StringComparison.Ordinal) >= 0, "Labels should print the cost per gram");
+            Assert(labels.IndexOf("EmptyLabel", StringComparison.Ordinal) < 0, "Empty spools should not get labels");
+            Assert(labels.IndexOf("ID " + LabelService.ShortId(data.Spools[0].Id), StringComparison.Ordinal) >= 0,
+                "Labels should include a short spool id");
+            var empty = LabelService.BuildSpoolLabels(new InventoryData(), DateTime.Now);
+            Assert(empty.IndexOf("No spools are in stock", StringComparison.Ordinal) >= 0,
+                "Label report should explain when there is nothing to print");
+        }
+
+        private static void HistoryAndShoppingCsv()
+        {
+            var data = new InventoryData();
+            data.History.Add(new HistoryEvent
+            {
+                TimestampUtc = new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc).ToString("O"),
+                EventType = HistoryOperations.TypeUsed,
+                Category = "Filament",
+                Brand = "Acme",
+                Type = "PLA",
+                Color = "Black",
+                Grams = 120,
+                Summary = "Used 120 g, shelf A"
+            });
+            data.ShoppingList.Add(new ShoppingItem
+            {
+                Name = "PLA, black",
+                Category = "Filament",
+                Brand = "Acme",
+                Type = "PLA",
+                Color = "Black",
+                Quantity = 2,
+                PricePerSpool = 21.5m,
+                Unit = "spools",
+                Notes = "quote \"1\""
+            });
+
+            var historyCsv = ExportService.BuildHistoryCsv(data);
+            var historyLines = historyCsv.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            Assert(historyLines[0] == ExportService.HistoryCsvHeader, "History CSV should start with its header");
+            Assert(historyLines.Length == 2 && historyLines[1].StartsWith("2026-12-15", StringComparison.Ordinal),
+                "History CSV should include the recorded event");
+            Assert(historyCsv.IndexOf("\"Used 120 g, shelf A\"", StringComparison.Ordinal) >= 0,
+                "History CSV should quote values containing commas");
+
+            var historyText = ExportService.BuildHistoryText(data, new DateTime(2026, 12, 16, 12, 0, 0));
+            Assert(historyText.IndexOf("USAGE BY BRAND", StringComparison.Ordinal) >= 0,
+                "History report should include brand insights");
+            Assert(historyText.IndexOf("Used 120 g", StringComparison.Ordinal) >= 0,
+                "History report should include recent activity");
+
+            var shoppingCsv = ExportService.BuildShoppingCsv(data);
+            var shoppingLines = shoppingCsv.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            Assert(shoppingLines[0] == ExportService.ShoppingCsvHeader, "Shopping CSV should start with its header");
+            Assert(shoppingLines[1].StartsWith("Filament,\"PLA, black\",Acme,PLA,Black", StringComparison.Ordinal),
+                "Shopping CSV should quote names with commas");
+        }
+
+        private static void ViewLogicFiltering()
+        {
+            var data = new InventoryData();
+            data.Spools.Add(NewSpool(2, 200, 900));
+            data.Spools[0].Brand = "Zeta";
+            data.Spools.Add(NewSpool(0));
+            data.Spools[1].Brand = "Alpha";
+            data.Spools.Add(NewSpool(5, 100, 200, 300, 400, 500));
+            data.Spools[2].Brand = "Mid";
+
+            var inStock = ViewLogic.FilterSpools(data.Spools, null, 0, 0);
+            Assert(inStock.Count == 2 && inStock[0].Brand == "Mid" && inStock[1].Brand == "Zeta",
+                "In-stock view should sort by brand and hide empty spools");
+            var empty = ViewLogic.FilterSpools(data.Spools, null, 1, 0);
+            Assert(empty.Count == 1 && empty[0].Brand == "Alpha", "Empty view should only list used-up spools");
+            var all = ViewLogic.FilterSpools(data.Spools, null, 2, 2);
+            Assert(all.Count == 3 && all[0].Brand == "Mid", "All-items view should sort by quantity high to low");
+            var search = ViewLogic.FilterSpools(data.Spools, "zet", 2, 0);
+            Assert(search.Count == 1 && search[0].Brand == "Zeta", "Search should match part of a brand name");
+
+            data.Nozzles.Add(new NozzleStock { PrinterBrand = "Bambu Lab", System = "A1", Diameter = "0.4 mm", Quantity = 2 });
+            data.Nozzles.Add(new NozzleStock { PrinterBrand = "Prusa", System = "MK4", Diameter = "0.6 mm", Quantity = 0 });
+            Assert(ViewLogic.FilterNozzles(data.Nozzles, "mk4", 2, 0).Count == 1,
+                "Nozzle view should combine search and stock filters");
+
+            data.ShoppingList.Add(new ShoppingItem { Name = "PLA White", Category = "Filament", Quantity = 1 });
+            data.ShoppingList.Add(new ShoppingItem { Name = "Nozzle 0.4", Category = "Nozzle", Quantity = 3 });
+            Assert(ViewLogic.FilterShopping(data.ShoppingList, "nozzle", 1)[0].Name == "Nozzle 0.4",
+                "Shopping search should find nozzle items");
+            Assert(ViewLogic.EmptyMessage("filament", "abc", 0).IndexOf("search", StringComparison.Ordinal) >= 0,
+                "Empty message should mention search when searching");
+            Assert(ViewLogic.EmptyMessage("filament", "", 1).IndexOf("empty", StringComparison.Ordinal) >= 0,
+                "Empty message should explain the empty filter");
+        }
+
+        private static void StorageLocationWarnings()
+        {
+            Assert(StorageChecks.DescribeIssue(@"\\server\share\NiasWorkshop.exe", "NTFS")!.IndexOf("network", StringComparison.OrdinalIgnoreCase) >= 0,
+                "UNC paths should warn about network shares");
+            Assert(StorageChecks.DescribeIssue(@"C:\Users\me\OneDrive\NiasWorkshop.exe", "NTFS")!.IndexOf("cloud", StringComparison.OrdinalIgnoreCase) >= 0,
+                "Cloud-synced folders should warn");
+            Assert(StorageChecks.DescribeIssue(@"E:\Apps\NiasWorkshop.exe", "exFAT")!.IndexOf("exFAT", StringComparison.Ordinal) >= 0,
+                "Non-NTFS volumes should name the file system");
+            Assert(StorageChecks.DescribeIssue(@"C:\Apps\NiasWorkshop.exe", "NTFS") is null,
+                "Local NTFS paths should not warn");
+            Assert(StorageChecks.DescribeIssue(@"C:\Apps\NiasWorkshop.exe", "ReFS") is null,
+                "ReFS paths should not warn");
+            Assert(StorageChecks.DescribeIssue("", "NTFS") is null, "Blank paths should not warn");
+        }
+
+        private static void ThemePalette()
+        {
+            Assert(Theme.Ink != Theme.Text, "Theme foreground and background should differ");
+            Assert(Theme.Danger != Theme.ProgressMid, "Alert colours should be distinct");
+            if (Theme.HighContrast)
+            {
+                Assert(Theme.Ink == System.Drawing.SystemColors.Window, "High contrast should use system window colour");
+                Assert(Theme.Text == System.Drawing.SystemColors.WindowText, "High contrast should use system text colour");
+            }
+            else
+            {
+                Assert(Theme.Ink.GetBrightness() < Theme.Text.GetBrightness(), "Dark theme should keep light text on dark ink");
+            }
+        }
+
+        private static void PageFooterText()
+        {
+            var footer = PageFooter.Format(3, new DateTime(2026, 12, 16, 14, 5, 0));
+            Assert(footer.IndexOf("Page 3", StringComparison.Ordinal) >= 0, "Footer should include the page number");
+            Assert(footer.IndexOf("2026-12-16 14:05", StringComparison.Ordinal) >= 0, "Footer should include the print date");
+            Assert(footer.IndexOf("Nias Workshop", StringComparison.Ordinal) >= 0, "Footer should name the app");
         }
 
         private static void WriteAds(string path, string content)

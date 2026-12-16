@@ -7,6 +7,10 @@ namespace NiasWorkshop;
 
 internal static class ExportService
 {
+    public const string InventoryCsvHeader = "Category,Brand,Type,Color,Diameter,Material,SpoolWeightGrams,Quantity,SpoolRemainings,OpenSpoolRemainingGrams,TotalRemainingGrams,PriceEach,TotalValue,Notes";
+    public const string ShoppingCsvHeader = "Category,Name,Brand,Type,Color,Diameter,Material,SpoolWeightGrams,Quantity,Unit,PriceEach,EstimatedTotal,Notes";
+    public const string HistoryCsvHeader = "TimestampUtc,EventType,Category,Brand,Type,Color,Grams,Quantity,Amount,Summary,Notes";
+
     public static string BuildInventoryText(InventoryData data, DateTime exportedAt)
     {
         var spools = data.Spools.Where(s => s.Quantity > 0).OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList();
@@ -31,7 +35,7 @@ internal static class ExportService
             }
             report.AppendLine($"    {details}");
             if (spool.PricePerSpool > 0)
-                report.AppendLine($"    Price: {spool.PricePerSpool:0.00} each · Value: {spool.PricePerSpool * spool.Quantity:0.00}");
+                report.AppendLine($"    Price: {spool.PricePerSpool:0.00} each · Remaining value: {InventoryOperations.SpoolRemainingValue(spool):0.00}");
             if (!string.IsNullOrWhiteSpace(spool.Notes)) report.AppendLine($"    Notes: {spool.Notes}");
         }
         report.AppendLine();
@@ -53,10 +57,11 @@ internal static class ExportService
     public static string BuildInventoryCsv(InventoryData data)
     {
         var report = new StringBuilder();
-        report.AppendLine("Category,Brand,Type,Color,Diameter,Material,SpoolWeightGrams,Quantity,OpenSpoolRemainingGrams,TotalRemainingGrams,PriceEach,TotalValue,Notes");
-        foreach (var spool in data.Spools.Where(s => s.Quantity > 0).OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color))
+        report.AppendLine(InventoryCsvHeader);
+        foreach (var spool in data.Spools.OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color))
         {
             var totalRemaining = spool.SpoolRemainings.Sum(r => (long)Math.Max(0, r));
+            var perSpool = string.Join(";", spool.SpoolRemainings.Select(r => Math.Max(0, r).ToString(CultureInfo.InvariantCulture)));
             report.AppendLine(string.Join(",",
                 Csv("Filament"),
                 Csv(spool.Brand),
@@ -66,13 +71,14 @@ internal static class ExportService
                 Csv(""),
                 Csv(spool.SpoolWeightGrams.ToString(CultureInfo.InvariantCulture)),
                 Csv(spool.Quantity.ToString(CultureInfo.InvariantCulture)),
+                Csv(perSpool),
                 Csv(SpoolInventory.OpenRemaining(spool).ToString(CultureInfo.InvariantCulture)),
                 Csv(totalRemaining.ToString(CultureInfo.InvariantCulture)),
                 Csv(spool.PricePerSpool.ToString("0.00", CultureInfo.InvariantCulture)),
-                Csv((spool.PricePerSpool * spool.Quantity).ToString("0.00", CultureInfo.InvariantCulture)),
+                Csv(InventoryOperations.SpoolRemainingValue(spool).ToString("0.00", CultureInfo.InvariantCulture)),
                 Csv(spool.Notes)));
         }
-        foreach (var nozzle in data.Nozzles.Where(n => n.Quantity > 0).OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter))
+        foreach (var nozzle in data.Nozzles.OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter))
         {
             report.AppendLine(string.Join(",",
                 Csv("Nozzle"),
@@ -83,6 +89,7 @@ internal static class ExportService
                 Csv(nozzle.Material),
                 Csv(""),
                 Csv(nozzle.Quantity.ToString(CultureInfo.InvariantCulture)),
+                Csv(""),
                 Csv(""),
                 Csv(""),
                 Csv(nozzle.PricePerUnit.ToString("0.00", CultureInfo.InvariantCulture)),
@@ -118,6 +125,86 @@ internal static class ExportService
         }
         report.AppendLine();
         report.AppendLine($"ESTIMATED TOTAL: {InventoryOperations.CalculateShoppingEstimate(data).ToString("0.00", CultureInfo.CurrentCulture)}");
+        return report.ToString();
+    }
+
+    public static string BuildShoppingCsv(InventoryData data)
+    {
+        var report = new StringBuilder();
+        report.AppendLine(ShoppingCsvHeader);
+        foreach (var item in data.ShoppingList.OrderBy(item => item.Category).ThenBy(item => item.Name))
+        {
+            var price = InventoryOperations.ShoppingItemUnitPrice(item);
+            report.AppendLine(string.Join(",",
+                Csv(item.Category),
+                Csv(item.Name),
+                Csv(item.Brand),
+                Csv(item.Type),
+                Csv(item.Color),
+                Csv(item.Diameter),
+                Csv(item.Material),
+                Csv(item.SpoolWeightGrams.ToString(CultureInfo.InvariantCulture)),
+                Csv(Math.Max(0, item.Quantity).ToString(CultureInfo.InvariantCulture)),
+                Csv(item.Unit),
+                Csv(price.ToString("0.00", CultureInfo.InvariantCulture)),
+                Csv((price * Math.Max(0, item.Quantity)).ToString("0.00", CultureInfo.InvariantCulture)),
+                Csv(item.Notes)));
+        }
+        return report.ToString();
+    }
+
+    public static string BuildHistoryCsv(InventoryData data)
+    {
+        var report = new StringBuilder();
+        report.AppendLine(HistoryCsvHeader);
+        foreach (var entry in HistoryOperations.RecentEvents(data, int.MaxValue))
+        {
+            report.AppendLine(string.Join(",",
+                Csv(entry.TimestampUtc),
+                Csv(entry.EventType),
+                Csv(entry.Category),
+                Csv(entry.Brand),
+                Csv(entry.Type),
+                Csv(entry.Color),
+                Csv(Math.Max(0, entry.Grams).ToString(CultureInfo.InvariantCulture)),
+                Csv(Math.Max(0, entry.Quantity).ToString(CultureInfo.InvariantCulture)),
+                Csv(Math.Max(0m, entry.Amount).ToString("0.00", CultureInfo.InvariantCulture)),
+                Csv(entry.Summary),
+                Csv(entry.Notes)));
+        }
+        return report.ToString();
+    }
+
+    public static string BuildHistoryText(InventoryData data, DateTime generatedAt)
+    {
+        var report = new StringBuilder();
+        report.AppendLine("Nias Workshop — Usage history");
+        report.AppendLine($"Generated: {generatedAt:yyyy-MM-dd HH:mm}");
+        report.AppendLine();
+        report.AppendLine($"Filament used in total: {HistoryOperations.TotalFilamentUsed(data):N0} g");
+        report.AppendLine($"Recorded purchase spend: {HistoryOperations.TotalPurchaseSpend(data):0.00} in {HistoryOperations.PurchaseCount(data)} purchase events");
+        report.AppendLine();
+        report.AppendLine("FILAMENT USED PER MONTH");
+        var usage = HistoryOperations.FilamentUsageByMonth(data);
+        if (usage.Count == 0) report.AppendLine("  (none)");
+        foreach (var month in usage.Take(24))
+            report.AppendLine($"  {month.Month}: {month.Grams:N0} g across {month.Events} use events");
+        report.AppendLine();
+        report.AppendLine("USAGE BY BRAND (LAST 90 DAYS)");
+        var brands = InsightsService.UsageByBrand(data.History);
+        if (brands.Count == 0) report.AppendLine("  (none)");
+        foreach (var brand in brands)
+            report.AppendLine($"  {brand.Brand}: {brand.Grams:N0} g across {brand.Events} use events");
+        report.AppendLine();
+        report.AppendLine("RECENT ACTIVITY");
+        var events = HistoryOperations.RecentEvents(data, 100);
+        if (events.Count == 0) report.AppendLine("  (none)");
+        foreach (var entry in events)
+        {
+            var timestamp = HistoryOperations.ParseTimestampUtc(entry.TimestampUtc);
+            var when = timestamp.HasValue ? timestamp.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "unknown time";
+            report.AppendLine($"  {when}  [{entry.EventType}]  {entry.Summary}");
+        }
         return report.ToString();
     }
 

@@ -46,22 +46,46 @@ public sealed partial class MainForm
                 if (choice == DialogResult.Yes)
                 {
                     label = "merge filament";
-                    mutation = () => InventoryOperations.MergeSpool(duplicate, updated);
+                    mutation = () =>
+                    {
+                        InventoryOperations.MergeSpool(duplicate, updated);
+                        HistoryOperations.RecordChange(data, HistoryOperations.TypeEdited, "Filament",
+                            $"Merged {updated.Brand} {updated.Type} · {updated.Color} (+{updated.Quantity} spool{(updated.Quantity == 1 ? "" : "s")})");
+                    };
                 }
                 else
                 {
-                    mutation = () => data.Spools.Add(updated);
+                    mutation = () =>
+                    {
+                        data.Spools.Add(updated);
+                        HistoryOperations.RecordChange(data, HistoryOperations.TypeAdded, "Filament",
+                            $"Added {updated.Brand} {updated.Type} · {updated.Color} ({updated.Quantity} spool{(updated.Quantity == 1 ? "" : "s")})");
+                    };
                 }
             }
             else
             {
-                mutation = () => data.Spools.Add(updated);
+                mutation = () =>
+                {
+                    data.Spools.Add(updated);
+                    HistoryOperations.RecordChange(data, HistoryOperations.TypeAdded, "Filament",
+                        $"Added {updated.Brand} {updated.Type} · {updated.Color} ({updated.Quantity} spool{(updated.Quantity == 1 ? "" : "s")})");
+                };
             }
             if (!CommitWithUndo(label, mutation)) return;
         }
         else
         {
-            if (!CommitWithUndo("edit filament", () => data.Spools[data.Spools.FindIndex(s => s.Id == existing.Id)] = updated)) return;
+            var oldLabel = $"{existing!.Brand} {existing.Type} · {existing.Color}";
+            var newLabel = $"{updated.Brand} {updated.Type} · {updated.Color}";
+            if (!CommitWithUndo("edit filament", () =>
+                {
+                    data.Spools[data.Spools.FindIndex(s => s.Id == existing.Id)] = updated;
+                    HistoryOperations.RecordChange(data, HistoryOperations.TypeEdited, "Filament",
+                        oldLabel == newLabel
+                            ? $"Edited filament {newLabel} ({updated.Quantity} spool{(updated.Quantity == 1 ? "" : "s")})"
+                            : $"Edited filament {oldLabel} → {newLabel}");
+                })) return;
         }
         RefreshFilamentViews();
     }
@@ -72,7 +96,12 @@ public sealed partial class MainForm
     {
         if (MessageBox.Show(this, $"Delete {spool.Brand} {spool.Type} · {spool.Color} from inventory?", "Delete filament",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        if (!CommitWithUndo("delete filament", () => data.Spools.RemoveAll(s => s.Id == spool.Id))) return;
+        if (!CommitWithUndo("delete filament", () =>
+            {
+                data.Spools.RemoveAll(s => s.Id == spool.Id);
+                HistoryOperations.RecordChange(data, HistoryOperations.TypeDeleted, "Filament",
+                    $"Deleted {spool.Brand} {spool.Type} · {spool.Color} ({spool.Quantity} spool{(spool.Quantity == 1 ? "" : "s")})");
+            })) return;
         RefreshFilamentViews();
     }
 
@@ -123,22 +152,46 @@ public sealed partial class MainForm
                 if (choice == DialogResult.Yes)
                 {
                     label = "merge nozzle";
-                    mutation = () => InventoryOperations.MergeNozzle(duplicate, updated);
+                    mutation = () =>
+                    {
+                        InventoryOperations.MergeNozzle(duplicate, updated);
+                        HistoryOperations.RecordChange(data, HistoryOperations.TypeEdited, "Nozzle",
+                            $"Merged {updated.PrinterBrand} {updated.System} · {updated.Diameter} {updated.Material} (+{updated.Quantity})");
+                    };
                 }
                 else
                 {
-                    mutation = () => data.Nozzles.Add(updated);
+                    mutation = () =>
+                    {
+                        data.Nozzles.Add(updated);
+                        HistoryOperations.RecordChange(data, HistoryOperations.TypeAdded, "Nozzle",
+                            $"Added {updated.PrinterBrand} {updated.System} · {updated.Diameter} {updated.Material} (qty {updated.Quantity})");
+                    };
                 }
             }
             else
             {
-                mutation = () => data.Nozzles.Add(updated);
+                mutation = () =>
+                {
+                    data.Nozzles.Add(updated);
+                    HistoryOperations.RecordChange(data, HistoryOperations.TypeAdded, "Nozzle",
+                        $"Added {updated.PrinterBrand} {updated.System} · {updated.Diameter} {updated.Material} (qty {updated.Quantity})");
+                };
             }
             if (!CommitWithUndo(label, mutation)) return;
         }
         else
         {
-            if (!CommitWithUndo("edit nozzle", () => data.Nozzles[data.Nozzles.FindIndex(n => n.Id == existing.Id)] = updated)) return;
+            var oldLabel = $"{existing!.PrinterBrand} {existing.System} · {existing.Diameter} {existing.Material}";
+            var newLabel = $"{updated.PrinterBrand} {updated.System} · {updated.Diameter} {updated.Material}";
+            if (!CommitWithUndo("edit nozzle", () =>
+                {
+                    data.Nozzles[data.Nozzles.FindIndex(n => n.Id == existing.Id)] = updated;
+                    HistoryOperations.RecordChange(data, HistoryOperations.TypeEdited, "Nozzle",
+                        oldLabel == newLabel
+                            ? $"Edited nozzle {newLabel} (qty {updated.Quantity})"
+                            : $"Edited nozzle {oldLabel} → {newLabel}");
+                })) return;
         }
         RefreshNozzleViews();
     }
@@ -149,7 +202,12 @@ public sealed partial class MainForm
     {
         if (MessageBox.Show(this, $"Delete {nozzle.PrinterBrand} {nozzle.System} {nozzle.Diameter} from inventory?", "Delete nozzle",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        if (!CommitWithUndo("delete nozzle", () => data.Nozzles.RemoveAll(n => n.Id == nozzle.Id))) return;
+        if (!CommitWithUndo("delete nozzle", () =>
+            {
+                data.Nozzles.RemoveAll(n => n.Id == nozzle.Id);
+                HistoryOperations.RecordChange(data, HistoryOperations.TypeDeleted, "Nozzle",
+                    $"Deleted {nozzle.PrinterBrand} {nozzle.System} · {nozzle.Diameter} {nozzle.Material} (qty {nozzle.Quantity})");
+            })) return;
         RefreshNozzleViews();
     }
 
@@ -248,13 +306,26 @@ public sealed partial class MainForm
         };
         if (existing is null)
         {
-            if (!CommitWithUndo("add shopping item", () => data.ShoppingList.Add(updated))) return;
+            if (!CommitWithUndo("add shopping item", () =>
+                {
+                    data.ShoppingList.Add(updated);
+                    HistoryOperations.RecordChange(data, HistoryOperations.TypeAdded, "Shopping",
+                        $"Added to shopping list: {updated.Name} ({updated.Quantity} {updated.Unit})");
+                })) return;
         }
         else
         {
-            if (!CommitWithUndo("edit shopping item", () => data.ShoppingList[data.ShoppingList.FindIndex(s => s.Id == existing.Id)] = updated)) return;
+            var oldLabel = existing.Name;
+            if (!CommitWithUndo("edit shopping item", () =>
+                {
+                    data.ShoppingList[data.ShoppingList.FindIndex(s => s.Id == existing.Id)] = updated;
+                    HistoryOperations.RecordChange(data, HistoryOperations.TypeEdited, "Shopping",
+                        oldLabel == updated.Name
+                            ? $"Edited shopping item: {updated.Name} ({updated.Quantity} {updated.Unit})"
+                            : $"Edited shopping item: {oldLabel} → {updated.Name}");
+                })) return;
         }
-        PopulateShoppingCards();
+        RefreshShoppingViews();
     }
 
     private void EditShoppingItem(ShoppingItem item) => AddShoppingItem(item);
@@ -263,8 +334,13 @@ public sealed partial class MainForm
     {
         if (MessageBox.Show(this, $"Remove “{item.Name}” from the shopping list?", "Delete shopping item",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        if (!CommitWithUndo("remove shopping item", () => data.ShoppingList.RemoveAll(s => s.Id == item.Id))) return;
-        PopulateShoppingCards();
+        if (!CommitWithUndo("remove shopping item", () =>
+            {
+                data.ShoppingList.RemoveAll(s => s.Id == item.Id);
+                HistoryOperations.RecordChange(data, HistoryOperations.TypeDeleted, "Shopping",
+                    $"Removed from shopping list: {item.Name} ({item.Quantity} {item.Unit})");
+            })) return;
+        RefreshShoppingViews();
     }
 
     private void ClearShoppingList()
@@ -272,8 +348,14 @@ public sealed partial class MainForm
         if (data.ShoppingList.Count == 0) return;
         if (MessageBox.Show(this, "Clear all items from the shopping list?\n\nYou can undo this with the Undo button or Ctrl+Z.", "Clear shopping list",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        if (!CommitWithUndo("clear shopping list", () => data.ShoppingList.Clear())) return;
-        PopulateShoppingCards();
+        var count = data.ShoppingList.Count;
+        if (!CommitWithUndo("clear shopping list", () =>
+            {
+                data.ShoppingList.Clear();
+                HistoryOperations.RecordChange(data, HistoryOperations.TypeDeleted, "Shopping",
+                    $"Cleared shopping list ({count} item{(count == 1 ? "" : "s")})");
+            })) return;
+        RefreshShoppingViews();
     }
 
     private void UpdateShoppingQuantity(ShoppingItem item, int quantity)
@@ -282,7 +364,7 @@ public sealed partial class MainForm
         if (stored is null) return;
         if (!CommitWithUndo("change shopping quantity", () => stored.Quantity = quantity)) return;
         SyncQuantityDropdowns($"shopping:{item.Id}", quantity);
-        PopulateShoppingCards();
+        RefreshShoppingViews();
     }
 
     private void UseFilament(Spool spool)
@@ -372,10 +454,32 @@ public sealed partial class MainForm
     {
         var stored = data.ShoppingList.FirstOrDefault(s => s.Id == item.Id);
         if (stored is null) return;
+        var mergeWithExisting = false;
+        var duplicateSpool = InventoryOperations.FindDuplicateSpoolForPurchase(data, stored);
+        var duplicateNozzle = duplicateSpool is null ? InventoryOperations.FindDuplicateNozzleForPurchase(data, stored) : null;
+        if (duplicateSpool is not null)
+        {
+            var choice = MessageBox.Show(this,
+                $"A matching filament already exists:\n\n{duplicateSpool.Brand} {duplicateSpool.Type} · {duplicateSpool.Color} · {duplicateSpool.Diameter} · {duplicateSpool.SpoolWeightGrams:N0} g\nQuantity in stock: {duplicateSpool.Quantity}\n\n" +
+                "Yes = Merge into existing (add spools)\nNo = Add as a separate entry\nCancel = Go back",
+                "Possible duplicate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+            if (choice == DialogResult.Cancel) return;
+            mergeWithExisting = choice == DialogResult.Yes;
+        }
+        else if (duplicateNozzle is not null)
+        {
+            var choice = MessageBox.Show(this,
+                $"A matching nozzle already exists:\n\n{duplicateNozzle.PrinterBrand} {duplicateNozzle.System} · {duplicateNozzle.Diameter} · {duplicateNozzle.Material}\nQuantity in stock: {duplicateNozzle.Quantity}\n\n" +
+                "Yes = Merge into existing (add quantity)\nNo = Add as a separate entry\nCancel = Go back",
+                "Possible duplicate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+            if (choice == DialogResult.Cancel) return;
+            mergeWithExisting = choice == DialogResult.Yes;
+        }
         if (MessageBox.Show(this, $"Move “{stored.Name}” ({stored.Quantity} {stored.Unit}) into inventory?", "Mark as purchased",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
-        if (!CommitWithUndo("mark item purchased", () => InventoryOperations.ConvertShoppingItemToInventory(data, stored.Id))) return;
+        if (!CommitWithUndo(mergeWithExisting ? "mark item purchased (merged)" : "mark item purchased",
+                () => InventoryOperations.ConvertShoppingItemToInventory(data, stored.Id, null, mergeWithExisting))) return;
         RefreshViews();
     }
 
@@ -403,7 +507,7 @@ public sealed partial class MainForm
             return;
         }
         UpdateUndoButton();
-        PopulateShoppingCards();
+        RefreshShoppingViews();
         var summary = $"Added {result.Added.Count} low-stock item{(result.Added.Count == 1 ? "" : "s")} to the shopping list.";
         if (result.AlreadyOnList > 0)
             summary += $" {result.AlreadyOnList} item{(result.AlreadyOnList == 1 ? " was" : "s were")} already on the list.";

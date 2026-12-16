@@ -39,11 +39,21 @@ internal static class EmbeddedStore
         public InventoryData Data { get; set; } = new();
         public long Generation { get; set; }
         public bool HasInventoryStreams { get; set; }
+        public bool HasStreamData { get; set; }
+    }
+
+    internal sealed class SaveResult
+    {
+        public long Generation { get; set; }
+        public long? ConflictGeneration { get; set; }
+        public bool Conflict => ConflictGeneration.HasValue;
     }
 
     public static LoadResult LoadWithStatus()
     {
-        var candidates = new[] { Read(StreamA), Read(StreamB) }.Where(x => x is not null).OrderByDescending(x => x!.Generation).ToList();
+        var a = Read(StreamA);
+        var b = Read(StreamB);
+        var candidates = new[] { a, b }.Where(x => x is not null).OrderByDescending(x => x!.Generation).ToList();
         var newest = candidates.FirstOrDefault();
         var data = newest?.Data ?? new InventoryData();
         NormalizeInventory(data);
@@ -51,7 +61,8 @@ internal static class EmbeddedStore
         {
             Data = data,
             Generation = newest?.Generation ?? 0,
-            HasInventoryStreams = newest is not null
+            HasInventoryStreams = newest is not null,
+            HasStreamData = a is not null || b is not null || StreamExists(StreamA) || StreamExists(StreamB)
         };
     }
 
@@ -75,7 +86,39 @@ internal static class EmbeddedStore
             Data = Clone(data)
         };
         var json = Serializer.Serialize(file);
-        File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        var fullPath = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(fullPath);
+        var temp = Path.Combine(directory ?? ".", Path.GetFileName(fullPath) + ".tmp-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            File.WriteAllText(temp, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            if (File.Exists(fullPath))
+            {
+                try
+                {
+                    File.Replace(temp, fullPath, null);
+                }
+                catch (Exception ex) when (ex is IOException || ex is PlatformNotSupportedException || ex is UnauthorizedAccessException)
+                {
+                    // File.Replace needs NTFS; fall back to a copy on other volumes.
+                    File.Copy(temp, fullPath, true);
+                }
+            }
+            else
+            {
+                File.Move(temp, fullPath);
+            }
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temp)) File.Delete(temp);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+            }
+        }
     }
 
     public static InventoryData ImportBackupFile(string path)
@@ -108,6 +151,7 @@ internal static class EmbeddedStore
 
     private static void NormalizeInventory(InventoryData data)
     {
+        InventoryMigrations.Apply(data);
         if (data.Spools is null) data.Spools = new List<Spool>();
         else data.Spools = data.Spools.Where(s => s is not null).ToList();
         if (data.Nozzles is null) data.Nozzles = new List<NozzleStock>();
@@ -117,6 +161,7 @@ internal static class EmbeddedStore
         if (data.History is null) data.History = new List<HistoryEvent>();
         else data.History = data.History.Where(h => h is not null).ToList();
         HistoryOperations.Normalize(data.History);
+        HistoryOperations.NormalizeTotals(data);
         foreach (var spool in data.Spools)
         {
             spool.PricePerSpool = Math.Max(0m, spool.PricePerSpool);
@@ -154,10 +199,31 @@ internal static class EmbeddedStore
             .ToList();
     }
 
-    public static void Save(InventoryData data)
+    public static long Save(InventoryData data)
     {
+        NormalizeInventory(data);
+        return SaveCore(data, Read(StreamA), Read(StreamB));
+    }
+
+    // Save only when the on-disk generation is still the one this window loaded.
+    // Prevents two copies of the app from silently overwriting each other.
+    public static SaveResult SaveIfUnchanged(InventoryData data, long expectedGeneration)
+    {
+        NormalizeInventory(data);
         var a = Read(StreamA);
         var b = Read(StreamB);
+        var current = new[] { a, b }
+            .Where(entry => entry is not null)
+            .Select(entry => entry!.Generation)
+            .DefaultIfEmpty(0)
+            .Max();
+        if (current != expectedGeneration)
+            return new SaveResult { Generation = current, ConflictGeneration = current };
+        return new SaveResult { Generation = SaveCore(data, a, b) };
+    }
+
+    private static long SaveCore(InventoryData data, StoredInventory? a, StoredInventory? b)
+    {
         var previous = new[] { a, b }.Where(x => x is not null).OrderByDescending(x => x!.Generation).FirstOrDefault();
         if (previous is not null) TryWriteBackup(previous);
 
@@ -170,6 +236,20 @@ internal static class EmbeddedStore
             SavedAtUtc = DateTime.UtcNow.ToString("O"),
             Data = data
         });
+        return generation;
+    }
+
+    private static bool StreamExists(string name)
+    {
+        try
+        {
+            using var handle = OpenStream(Executable + name, write: false);
+            return !handle.IsInvalid;
+        }
+        catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static string BackupName(int slot) => BackupStreamPrefix + slot.ToString(CultureInfo.InvariantCulture);
@@ -269,6 +349,11 @@ internal static class InventoryMemory
         {
             using var key = Registry.CurrentUser.OpenSubKey(AppRegistry.KeyPath, writable: false);
             if (key is null) return null;
+            DateTime? lastBackupExport = null;
+            var backupText = key.GetValue("LastBackupExportUtc") as string;
+            if (!string.IsNullOrWhiteSpace(backupText) &&
+                DateTime.TryParse(backupText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedBackup))
+                lastBackupExport = parsedBackup;
             return new InventoryWarning.RememberedState
             {
                 LastPath = key.GetValue("LastPath") as string ?? "",
@@ -276,7 +361,9 @@ internal static class InventoryMemory
                 FilamentCount = ReadInt(key.GetValue("FilamentCount")),
                 NozzleCount = ReadInt(key.GetValue("NozzleCount")),
                 ShoppingCount = ReadInt(key.GetValue("ShoppingCount")),
-                LastWarningPath = key.GetValue("LastWarningPath") as string ?? ""
+                LastWarningPath = key.GetValue("LastWarningPath") as string ?? "",
+                LastBackupExportUtc = lastBackupExport,
+                LastBackupExportGeneration = ReadLong(key.GetValue("LastBackupExportGeneration"))
             };
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)
@@ -315,6 +402,20 @@ internal static class InventoryMemory
         }
     }
 
+    public static void SaveBackupExport(DateTime utc, long generation)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(AppRegistry.KeyPath);
+            if (key is null) return;
+            key.SetValue("LastBackupExportUtc", utc.ToUniversalTime().ToString("O"), RegistryValueKind.String);
+            key.SetValue("LastBackupExportGeneration", generation, RegistryValueKind.QWord);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)
+        {
+        }
+    }
+
     private static long ReadLong(object? value)
     {
         try { return value is null ? 0 : Convert.ToInt64(value, CultureInfo.InvariantCulture); }
@@ -338,6 +439,8 @@ internal static class InventoryWarning
         public int NozzleCount { get; set; }
         public int ShoppingCount { get; set; }
         public string LastWarningPath { get; set; } = "";
+        public DateTime? LastBackupExportUtc { get; set; }
+        public long LastBackupExportGeneration { get; set; }
     }
 
     public static bool ShouldWarn(bool hasInventoryStreams, InventoryData data, string currentPath, RememberedState? remembered)
