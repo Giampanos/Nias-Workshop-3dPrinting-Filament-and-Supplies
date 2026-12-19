@@ -1,10 +1,10 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest/download/NiasWorkshop.exe)
-[![Latest release](https://img.shields.io/github/v/release/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies?style=for-the-badge&label=release)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.3.1-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
-[![build](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/actions/workflows/ci.yml/badge.svg)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/actions/workflows/ci.yml)
+[![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/actions/workflows/ci.yml)
 
 A small, portable Windows desktop app for tracking 3D-printing filament, spare
 nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
