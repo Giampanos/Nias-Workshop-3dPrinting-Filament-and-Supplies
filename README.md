@@ -1,7 +1,7 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
-[![Latest release](https://img.shields.io/badge/release-v1.3.8-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.3.9-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 [![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/actions)
@@ -11,7 +11,7 @@ nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
 alerts, usage history and run-out forecasts, and produces plain-text, CSV and
 printable lists — all from one single-file executable.
 
-Version **1.3.8**. No installer, no telemetry and no sidecar data files:
+Version **1.3.9**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source) branch.
@@ -75,9 +75,10 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
   history CSV exports, printable lists, history and per-spool labels.
 - **Accessibility:** Per-Monitor V2 DPI awareness, DPI-scaled layout,
   high-contrast support, screen-reader names and visible focus cues.
-- **Branding:** the marble-backed blue filament-spool logo is used everywhere:
-  the `.exe` file’s Explorer icon, the running app’s window, taskbar and
-  title-bar icons. The Windows title bar is black (system colours are kept in
+- **Branding:** the blue filament-spool logo is used everywhere — the `.exe`
+  file’s Explorer icon, the running app’s window, taskbar and title-bar
+  icons — with a transparent background so it blends with the Windows
+  surface. The Windows title bar is black (system colours are kept in
   high-contrast mode).
 - **Crash reporting:** a themed dialog with **Copy details** and a rolling log
   in `%LOCALAPPDATA%\NiasWorkshop\error.log`.
@@ -429,7 +430,7 @@ to the `source` branch, pull requests and manual dispatches:
    workflow artifacts.
 
 Tag-based releases use `.github/workflows/release.yml`: pushing a tag such as
-`v1.3.8` verifies the tag matches the version in `Program.cs`, runs the tests,
+`v1.3.9` verifies the tag matches the version in `Program.cs`, runs the tests,
 builds the EXE, optionally signs it when repository secrets
 `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are configured, and
 creates a GitHub Release with the built
@@ -472,8 +473,8 @@ AboutForm.cs            About dialog
 NiasWorkshop.csproj     .NET Framework 4.8 project file
 app.manifest            Per-Monitor V2 DPI and Windows compatibility manifest
 build.ps1               Roslyn build script (outputs dist\Nias Workshop 3dPrinting Filament and Supplies.exe and .sha256)
-assets\filament.ico     Multi-resolution marble-backed app icon (EXE, window, taskbar and title bar)
-assets\filament-icon.png 512px source preview of the app icon
+assets\filament.ico     Multi-resolution blue filament-spool app icon, transparent background (EXE, window, taskbar and title bar)
+assets\filament-icon.png 512px transparent-background source preview of the app icon
 screenshots\            README screenshots
 tests\run-tests.ps1     Runs the 47-test unit harness
 tests\                  Test harness, PowerShell test runner and EXE smoke test
