@@ -4,7 +4,7 @@
 [![Latest release](https://img.shields.io/badge/release-v1.3.1-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
-[![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/actions/workflows/ci.yml)
+[![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/actions)
 
 A small, portable Windows desktop app for tracking 3D-printing filament, spare
 nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
@@ -14,7 +14,7 @@ printable lists — all from one single-file executable.
 Version **1.3.1**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
-Source code is maintained on the [`main`](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/tree/main) branch.
+Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/tree/source) branch.
 
 ## Screenshots
 
@@ -80,6 +80,7 @@ Source code is maintained on the [`main`](https://github.com/Giampanos/Nias-Work
 - [Screenshots](#screenshots)
 - [Highlights](#highlights)
 - [Download](#download)
+- [Code signing policy](#code-signing-policy)
 - [Requirements](#requirements)
 - [Quick start](#quick-start)
 - [Inventory storage: one EXE, no sidecar files](#inventory-storage-one-exe-no-sidecar-files)
@@ -108,6 +109,17 @@ The link always points to the executable attached to the latest GitHub release.
 The app is free and open source under the [MIT License](LICENSE); no installer
 and no account are needed. Verify downloads with the `NiasWorkshop.exe.sha256`
 checksum attached to the same release.
+
+## Code signing policy
+
+Official release builds are currently unsigned because no code-signing
+certificate is configured; Windows may show an unknown publisher or SmartScreen
+warning. Release downloads can be verified with the attached
+`NiasWorkshop.exe.sha256` checksum. Optional Authenticode signing runs when
+repository signing secrets are configured. See
+[CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for what gets signed, the
+build and signing process, team roles (author, reviewer, approver), and
+privacy details.
 
 ## Requirements
 
@@ -310,7 +322,7 @@ Requirements on Windows:
 - .NET Framework 4.8 (runtime and reference assemblies)
 - Visual Studio 2022 Build Tools (for the Roslyn `csc.exe` compiler)
 
-From the repo root:
+From the `source` branch root (`git switch source`):
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -NoDesktopCopy
@@ -371,7 +383,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\smoke-test.ps1 -Exe 
 ## Continuous integration and releases
 
 GitHub Actions workflow `.github/workflows/ci.yml` runs on Windows for pushes
-and pull requests:
+to the `source` branch, pull requests and manual dispatches:
 
 1. Runs `tests\run-tests.ps1`.
 2. Builds the single EXE with `build.ps1 -NoDesktopCopy`.
@@ -427,6 +439,7 @@ tests\                  Test harness, PowerShell test runner and EXE smoke test
 NiasWorkshop-v2.exe     Packaged EXE copy kept in the repository
 RESEARCH.md             Filament/nozzle reference notes
 LICENSE                 MIT License
+CODE_SIGNING_POLICY.md  Code signing status, process, roles and privacy statement
 ```
 
 ## Limitations
