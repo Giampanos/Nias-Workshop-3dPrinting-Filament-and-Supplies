@@ -21,15 +21,15 @@ runner, used by `build.ps1` with `signtool.exe`, and deleted after the build.
 
 - **Release executable:** `Nias Workshop 3dPrinting Filament and Supplies.exe`,
   built from this repository's
-  [`source`](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/tree/source)
+  [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source)
   branch by the GitHub Actions workflow
-  [`.github/workflows/release.yml`](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/blob/source/.github/workflows/release.yml)
+  [`.github/workflows/release.yml`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/blob/source/.github/workflows/release.yml)
   on a GitHub-hosted Windows runner.
 - Only automated builds produced by that workflow are eligible for signing.
 - No other binaries, installers, or third-party files are signed under this
   project.
 - Signed (or unsigned) executables are distributed on
-  [GitHub Releases](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases).
+  [GitHub Releases](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases).
 
 Until signing is configured, only the SHA-256 checksum can confirm that a
 downloaded executable matches the artifact produced by the release workflow.
@@ -37,7 +37,7 @@ downloaded executable matches the artifact produced by the release workflow.
 ## Build and signing process
 
 - Source code, build scripts, tests, and CI configuration live on the
-  [`source`](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/tree/source)
+  [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source)
   branch.
 - GitHub Actions compiles the application with `build.ps1 -NoDesktopCopy`
   (Roslyn `csc.exe` for .NET Framework 4.8) after running the 44-test harness

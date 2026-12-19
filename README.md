@@ -1,10 +1,10 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
-[![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
-[![Latest release](https://img.shields.io/badge/release-v1.3.2-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
+[![Latest release](https://img.shields.io/badge/release-v1.3.2-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
-[![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/actions)
+[![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/actions)
 
 A small, portable Windows desktop app for tracking 3D-printing filament, spare
 nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
@@ -14,7 +14,7 @@ printable lists — all from one single-file executable.
 Version **1.3.2**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
-Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/tree/source) branch.
+Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source) branch.
 
 ## Screenshots
 
@@ -103,7 +103,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 ## Download
 
-**[Download Nias Workshop 3dPrinting Filament and Supplies.exe](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)**
+**[Download Nias Workshop 3dPrinting Filament and Supplies.exe](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)**
 
 The link always points to the executable attached to the latest GitHub release.
 GitHub replaces spaces with dots in release-asset download filenames, so the
