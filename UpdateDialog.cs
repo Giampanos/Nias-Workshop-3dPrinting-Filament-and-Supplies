@@ -28,6 +28,7 @@ internal sealed class UpdateProgressDialog : Form
         BackColor = Theme.Panel;
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9F);
+        WindowAppearance.Attach(this);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = false;

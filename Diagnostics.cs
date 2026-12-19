@@ -120,6 +120,7 @@ internal sealed class ErrorDialog : Form
         BackColor = Theme.Panel;
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9);
+        WindowAppearance.Attach(this);
 
         var heading = new Label
         {

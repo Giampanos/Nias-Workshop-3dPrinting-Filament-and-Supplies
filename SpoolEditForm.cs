@@ -48,6 +48,7 @@ internal sealed class SpoolEditForm : Form
         BackColor = ink;
         ForeColor = textColor;
         Font = new Font("Segoe UI", 9);
+        WindowAppearance.Attach(this);
 
         var root = new TableLayoutPanel
         {

@@ -65,11 +65,13 @@
     <Compile Include="UpdateDialog.cs" />
     <Compile Include="UpdateInstaller.cs" />
     <Compile Include="ViewLogic.cs" />
+    <Compile Include="WindowAppearance.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="app.manifest" />
     <None Include="RESEARCH.md" />
-    <None Include="assets\filament.ico" />
+    <EmbeddedResource Include="assets\filament.ico" />
+    <None Include="assets\filament-icon.png" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

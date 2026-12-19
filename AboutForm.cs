@@ -18,6 +18,7 @@ internal sealed class AboutForm : Form
         BackColor = Theme.Ink;
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9);
+        WindowAppearance.Attach(this);
 
         var heading = new Label
         {

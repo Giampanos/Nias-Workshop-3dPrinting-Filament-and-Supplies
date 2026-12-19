@@ -95,7 +95,7 @@ public sealed partial class MainForm : Form
         storageIssue = StorageChecks.DescribeIssue(Application.ExecutablePath);
         settings = SettingsStore.LoadLowStock();
         Text = "Nias Workshop 3D Printing Filament & Supplies";
-        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
+        WindowAppearance.Attach(this);
         MinimumSize = new Size(900, 600);
         var savedPlacement = WindowPlacementStore.Load();
         if (savedPlacement is not null)

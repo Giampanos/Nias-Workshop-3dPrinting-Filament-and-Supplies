@@ -20,6 +20,7 @@ internal sealed class EntryForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog; MinimizeBox = false; MaximizeBox = false;
         BackColor = Theme.Ink; ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9);
+        WindowAppearance.Attach(this);
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42)); table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
         table.BackColor = BackColor;
         Controls.Add(table);

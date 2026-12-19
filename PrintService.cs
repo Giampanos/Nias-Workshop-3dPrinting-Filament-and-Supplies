@@ -83,6 +83,7 @@ internal static class PrintService
             Height = 720,
             StartPosition = FormStartPosition.CenterParent
         };
+        WindowAppearance.Attach(preview);
         try
         {
             preview.ShowDialog(owner);
