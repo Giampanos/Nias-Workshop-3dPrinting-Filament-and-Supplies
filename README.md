@@ -1,7 +1,7 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
-[![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest/download/NiasWorkshop.exe)
-[![Latest release](https://img.shields.io/badge/release-v1.3.1-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest/download/Nias%20Workshop%203dPrinting%20Filament%20and%20Supplies.exe)
+[![Latest release](https://img.shields.io/badge/release-v1.3.2-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 [![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/actions)
@@ -11,7 +11,7 @@ nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
 alerts, usage history and run-out forecasts, and produces plain-text, CSV and
 printable lists — all from one single-file executable.
 
-Version **1.3.1**. No installer, no telemetry and no sidecar data files:
+Version **1.3.2**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/tree/source) branch.
@@ -103,19 +103,21 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 ## Download
 
-**[Download NiasWorkshop.exe](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest/download/NiasWorkshop.exe)**
+**[Download Nias Workshop 3dPrinting Filament and Supplies.exe](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest/download/Nias%20Workshop%203dPrinting%20Filament%20and%20Supplies.exe)**
 
 The link always points to the executable attached to the latest GitHub release.
 The app is free and open source under the [MIT License](LICENSE); no installer
-and no account are needed. Verify downloads with the `NiasWorkshop.exe.sha256`
-checksum attached to the same release.
+and no account are needed. Verify downloads with the
+`Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` checksum attached
+to the same release.
 
 ## Code signing policy
 
 Official release builds are currently unsigned because no code-signing
 certificate is configured; Windows may show an unknown publisher or SmartScreen
 warning. Release downloads can be verified with the attached
-`NiasWorkshop.exe.sha256` checksum. Optional Authenticode signing runs when
+`Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` checksum. Optional
+Authenticode signing runs when
 repository signing secrets are configured. See
 [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for what gets signed, the
 build and signing process, team roles (author, reviewer, approver), and
@@ -130,7 +132,8 @@ privacy details.
 
 ## Quick start
 
-1. Put `NiasWorkshop.exe` in a normal folder on an NTFS drive and run it.
+1. Put `Nias Workshop 3dPrinting Filament and Supplies.exe` in a normal folder
+   on an NTFS drive and run it.
 2. Open the **Filament** tab and choose **＋ Add filament** to add a spool, or
    use **Import CSV…** on the Overview tab for bulk entry.
 3. On the **Nozzles** tab, choose **＋ Add nozzle** for spare nozzles.
@@ -149,8 +152,8 @@ Inventory is **not** stored next to the app in a JSON/TXT/database file. It is
 stored inside the EXE itself in NTFS alternate data streams:
 
 ```text
-NiasWorkshop.exe:NiasInventoryA
-NiasWorkshop.exe:NiasInventoryB
+Nias Workshop 3dPrinting Filament and Supplies.exe:NiasInventoryA
+Nias Workshop 3dPrinting Filament and Supplies.exe:NiasInventoryB
 ```
 
 Saves alternate between the two inventory streams so an interrupted write
@@ -328,11 +331,12 @@ From the `source` branch root (`git switch source`):
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -NoDesktopCopy
 ```
 
-This produces `dist\NiasWorkshop.exe` and writes
-`dist\NiasWorkshop.exe.sha256` with the EXE's SHA-256 checksum.
+This produces `dist\Nias Workshop 3dPrinting Filament and Supplies.exe` and
+writes `dist\Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` with
+the EXE's SHA-256 checksum.
 
 Run without `-NoDesktopCopy` to also copy the built EXE to your Desktop as
-`NiasWorkshop.exe`:
+`Nias Workshop 3dPrinting Filament and Supplies.exe`:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
@@ -377,7 +381,7 @@ After building, a smoke test launches the EXE from a throwaway temp copy with
 cleanly:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\smoke-test.ps1 -Exe .\dist\NiasWorkshop.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\smoke-test.ps1 -Exe '.\dist\Nias Workshop 3dPrinting Filament and Supplies.exe'
 ```
 
 ## Continuous integration and releases
@@ -388,14 +392,16 @@ to the `source` branch, pull requests and manual dispatches:
 1. Runs `tests\run-tests.ps1`.
 2. Builds the single EXE with `build.ps1 -NoDesktopCopy`.
 3. Runs `tests\smoke-test.ps1` against the built EXE.
-4. Uploads `dist\NiasWorkshop.exe` and `dist\NiasWorkshop.exe.sha256` as
+4. Uploads `dist\Nias Workshop 3dPrinting Filament and Supplies.exe` and
+   `dist\Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` as
    workflow artifacts.
 
 Tag-based releases use `.github/workflows/release.yml`: pushing a tag such as
-`v1.3.1` verifies the tag matches the version in `Program.cs`, runs the tests,
+`v1.3.2` verifies the tag matches the version in `Program.cs`, runs the tests,
 builds the EXE, optionally signs it when repository secrets
 `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are configured, and
-creates a GitHub Release with the built `NiasWorkshop.exe` and its `.sha256`
+creates a GitHub Release with the built
+`Nias Workshop 3dPrinting Filament and Supplies.exe` and its `.sha256`
 checksum attached.
 
 ## Project layout
@@ -428,7 +434,7 @@ BackupForm.cs           Built-in backup browser and restore dialog
 AboutForm.cs            About dialog
 NiasWorkshop.csproj     .NET Framework 4.8 project file
 app.manifest            Per-Monitor V2 DPI and Windows compatibility manifest
-build.ps1               Roslyn build script (outputs dist\NiasWorkshop.exe and .sha256)
+build.ps1               Roslyn build script (outputs dist\Nias Workshop 3dPrinting Filament and Supplies.exe and .sha256)
 assets\filament.ico     Application icon
 screenshots\            README screenshots
 tests\run-tests.ps1     Runs the 44-test unit harness
@@ -436,7 +442,7 @@ tests\                  Test harness, PowerShell test runner and EXE smoke test
 .github\workflows\ci.yml         Build, test, smoke test and artifact upload
 .github\workflows\release.yml    Tag-based GitHub Release with EXE and checksum
 .github\FUNDING.yml     PayPal donation link
-NiasWorkshop-v2.exe     Packaged EXE copy kept in the repository
+Nias Workshop 3dPrinting Filament and Supplies.exe     Packaged EXE copy kept in the repository
 RESEARCH.md             Filament/nozzle reference notes
 LICENSE                 MIT License
 CODE_SIGNING_POLICY.md  Code signing status, process, roles and privacy statement
