@@ -57,14 +57,15 @@ jobs:
           body: |
             Nias Workshop ${{ github.ref_name }} built from `${{ github.sha }}`.
 
-            The attached `NiasWorkshop.exe` is the single-file .NET Framework 4.8 app.
-            Verify downloads with `NiasWorkshop.exe.sha256` (SHA-256).
+            The attached `Nias Workshop 3dPrinting Filament and Supplies.exe` is the
+            single-file .NET Framework 4.8 app. Verify downloads with
+            `Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` (SHA-256).
 
             Inventory is stored inside the EXE in NTFS alternate data streams, so keep
             your inventory-bearing EXE on an NTFS drive and use **Export backup…** for
             restorable manual backups.
           files: |
-            dist/NiasWorkshop.exe
-            dist/NiasWorkshop.exe.sha256
+            dist/Nias Workshop 3dPrinting Filament and Supplies.exe
+            dist/Nias Workshop 3dPrinting Filament and Supplies.exe.sha256
           generate_release_notes: true
           fail_on_unmatched_files: true

@@ -10,7 +10,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $dist = Join-Path $root 'dist'
 if (-not (Test-Path $dist)) { New-Item -ItemType Directory -Force -Path $dist | Out-Null }
-$out = Join-Path $dist 'NiasWorkshop.exe'
+$exeName = 'Nias Workshop 3dPrinting Filament and Supplies.exe'
+$out = Join-Path $dist $exeName
 
 function Test-HasInventoryStreams {
     param([string]$Path)
@@ -37,7 +38,7 @@ $desktopExe = $null
 if (-not $NoDesktopCopy) {
     $desktop = [Environment]::GetFolderPath('Desktop')
     if ($desktop) {
-        $desktopExe = Join-Path $desktop 'NiasWorkshop.exe'
+        $desktopExe = Join-Path $desktop $exeName
         if (Test-HasInventoryStreams -Path $desktopExe) {
             if (-not $Force) {
                 throw "Refusing to overwrite $desktopExe because it contains embedded inventory streams (NiasInventoryA/B). Move or back up that inventory-bearing EXE first, or pass -Force to overwrite it anyway."
@@ -121,7 +122,7 @@ if ($SignCertPath) {
 
 $hash = (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash
 $hashFile = "$out.sha256"
-Set-Content -LiteralPath $hashFile -Value ($hash + '  NiasWorkshop.exe') -Encoding ASCII
+Set-Content -LiteralPath $hashFile -Value ($hash + '  ' + $exeName) -Encoding ASCII
 Write-Host "SHA-256: $hash"
 Write-Host "Checksum written to $hashFile"
 

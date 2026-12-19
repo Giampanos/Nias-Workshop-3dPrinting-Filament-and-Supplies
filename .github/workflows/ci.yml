@@ -23,13 +23,13 @@ jobs:
 
       - name: Smoke test the built EXE
         shell: powershell
-        run: .\tests\smoke-test.ps1 -Exe .\dist\NiasWorkshop.exe
+        run: .\tests\smoke-test.ps1 -Exe '.\dist\Nias Workshop 3dPrinting Filament and Supplies.exe'
 
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
         with:
           name: NiasWorkshop
           path: |
-            dist/NiasWorkshop.exe
-            dist/NiasWorkshop.exe.sha256
+            dist/Nias Workshop 3dPrinting Filament and Supplies.exe
+            dist/Nias Workshop 3dPrinting Filament and Supplies.exe.sha256
           if-no-files-found: error

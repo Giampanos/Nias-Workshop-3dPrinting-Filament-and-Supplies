@@ -6,8 +6,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Exe) {
     $candidates = @(
-        (Join-Path $root 'dist\NiasWorkshop.exe'),
-        (Join-Path $root 'NiasWorkshop.exe')
+        (Join-Path $root 'dist\Nias Workshop 3dPrinting Filament and Supplies.exe'),
+        (Join-Path $root 'Nias Workshop 3dPrinting Filament and Supplies.exe')
     )
     $Exe = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 }

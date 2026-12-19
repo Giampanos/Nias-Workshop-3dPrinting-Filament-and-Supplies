@@ -9,7 +9,8 @@ repository's source code on a GitHub-hosted Windows runner.
 No code-signing certificate is currently configured for official release
 builds, so release executables are unsigned and Windows may show an unknown
 publisher or a SmartScreen warning. Downloads can still be verified with the
-`NiasWorkshop.exe.sha256` checksum attached to every GitHub Release.
+`Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` checksum attached
+to every GitHub Release.
 
 Optional Authenticode signing is supported by the release workflow. When the
 repository secrets `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are
@@ -18,7 +19,8 @@ runner, used by `build.ps1` with `signtool.exe`, and deleted after the build.
 
 ## What gets signed
 
-- **Release executable:** `NiasWorkshop.exe`, built from this repository's
+- **Release executable:** `Nias Workshop 3dPrinting Filament and Supplies.exe`,
+  built from this repository's
   [`source`](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/tree/source)
   branch by the GitHub Actions workflow
   [`.github/workflows/release.yml`](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/blob/source/.github/workflows/release.yml)
