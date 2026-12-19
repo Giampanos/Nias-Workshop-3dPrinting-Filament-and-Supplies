@@ -14,7 +14,7 @@
     <Deterministic>true</Deterministic>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <ApplicationIcon>assets\filament-file.ico</ApplicationIcon>
+    <ApplicationIcon>assets\filament.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|AnyCPU'">
@@ -71,9 +71,7 @@
     <None Include="app.manifest" />
     <None Include="RESEARCH.md" />
     <EmbeddedResource Include="assets\filament.ico" />
-    <None Include="assets\filament-file.ico" />
     <None Include="assets\filament-icon.png" />
-    <None Include="assets\filament-file-icon.png" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
