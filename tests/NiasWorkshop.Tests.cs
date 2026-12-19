@@ -1234,7 +1234,7 @@ namespace NiasWorkshop.Tests
 
         private static void AppInfoMetadata()
         {
-            Assert(AppInfo.VersionText().IndexOf("1.3.0", StringComparison.Ordinal) >= 0,
+            Assert(AppInfo.VersionText().IndexOf("1.3.1", StringComparison.Ordinal) >= 0,
                 "Version text should include the app version, got " + AppInfo.VersionText());
             Assert(AppInfo.RuntimeText().IndexOf(".NET Framework 4.8", StringComparison.Ordinal) >= 0,
                 "Runtime text should mention the target framework");

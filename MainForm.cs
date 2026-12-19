@@ -351,6 +351,7 @@ public sealed partial class MainForm : Form
             page.ForeColor = text;
             mainTabs.TabPages.Add(page);
         }
+        mainTabs.SelectedIndex = 0;
         contentHost.Controls.Add(mainTabs);
         var navigation = new Panel { Dock = DockStyle.Top, Height = 50, BackColor = ink, Padding = new Padding(12, 4, 12, 4) };
         var primaryNavigation = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 660, BackColor = ink, WrapContents = false };
