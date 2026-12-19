@@ -1,6 +1,6 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
-[![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest/download/Nias%20Workshop%203dPrinting%20Filament%20and%20Supplies.exe)
+[![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
 [![Latest release](https://img.shields.io/badge/release-v1.3.2-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
@@ -103,11 +103,14 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 ## Download
 
-**[Download Nias Workshop 3dPrinting Filament and Supplies.exe](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest/download/Nias%20Workshop%203dPrinting%20Filament%20and%20Supplies.exe)**
+**[Download Nias Workshop 3dPrinting Filament and Supplies.exe](https://github.com/Giampanos/Nias-Workshop-3d-Printing-Filament-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)**
 
 The link always points to the executable attached to the latest GitHub release.
-The app is free and open source under the [MIT License](LICENSE); no installer
-and no account are needed. Verify downloads with the
+GitHub replaces spaces with dots in release-asset download filenames, so the
+saved file is `Nias.Workshop.3dPrinting.Filament.and.Supplies.exe`; the release
+page label and local build output keep the spaced name. The app is free and
+open source under the [MIT License](LICENSE); no installer and no account are
+needed. Verify downloads with the
 `Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` checksum attached
 to the same release.
 
