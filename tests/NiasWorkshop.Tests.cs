@@ -46,6 +46,9 @@ namespace NiasWorkshop.Tests
             Run("ExportService text, CSV and shopping list", ExportFormats);
             Run("MainForm startup size and window placement clamping", WindowSizing);
             Run("AppInfo version and runtime metadata", AppInfoMetadata);
+            Run("UpdateChecker version compare and release parsing", UpdateCheckerBehavior);
+            Run("UpdateInstaller download path and checksum validation", UpdateInstallerValidation);
+            Run("UpdateInstaller copy preserves inventory streams", UpdateCopyPreservesStreams);
             Run("InventoryWarning missing-stream detection", MissingStreamWarning);
             Run("DpiScale rounds device DPI to pixels", DpiScaling);
             Run("EmbeddedStore save conflict detection", SaveConflictDetection);
@@ -1234,11 +1237,126 @@ namespace NiasWorkshop.Tests
 
         private static void AppInfoMetadata()
         {
-            Assert(AppInfo.VersionText().IndexOf("1.3.2", StringComparison.Ordinal) >= 0,
+            Assert(AppInfo.VersionText().IndexOf("1.3.3", StringComparison.Ordinal) >= 0,
                 "Version text should include the app version, got " + AppInfo.VersionText());
+            Assert(AppInfo.ReleaseVersion() == "1.3.3",
+                "Release version should match the assembly informational version, got " + AppInfo.ReleaseVersion());
+            Assert(AppInfo.LatestReleaseApiUrl.StartsWith("https://api.github.com/repos/", StringComparison.Ordinal),
+                "Latest release API URL should use api.github.com, got " + AppInfo.LatestReleaseApiUrl);
+            Assert(AppInfo.LatestDownloadUrl.EndsWith(
+                    "/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe",
+                    StringComparison.Ordinal),
+                "Latest download URL should use the GitHub-normalized executable name, got " + AppInfo.LatestDownloadUrl);
             Assert(AppInfo.RuntimeText().IndexOf(".NET Framework 4.8", StringComparison.Ordinal) >= 0,
                 "Runtime text should mention the target framework");
             Assert(!string.IsNullOrWhiteSpace(AppInfo.BuildDateText()), "Build date text should not be blank");
+        }
+
+        private static void UpdateCheckerBehavior()
+        {
+            Assert(UpdateChecker.NormalizeVersion(" v1.3.4 ") == "1.3.4",
+                "NormalizeVersion should trim whitespace and a leading v");
+            Assert(UpdateChecker.CompareVersions("1.3.10", "1.3.9") > 0,
+                "Version comparison should compare numeric parts");
+            Assert(UpdateChecker.CompareVersions("1.3.3.0", "v1.3.3") == 0,
+                "Four-part assembly and release versions should compare equal");
+            Assert(UpdateChecker.IsNewer("1.3.4", "1.3.3"), "1.3.4 should be newer than 1.3.3");
+            Assert(!UpdateChecker.IsNewer("1.3.3", "1.3.3"), "The same version should not be newer");
+
+            const string digest = "b5e49703363719eed467ebbbe0161646c4153832baced8312a275a635b126bd2";
+            const string download = "https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/download/v1.3.4/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe";
+            var json = "{\"tag_name\":\"v1.3.4\",\"assets\":[" +
+                "{\"name\":\"Nias.Workshop.3dPrinting.Filament.and.Supplies.exe.sha256\"," +
+                "\"browser_download_url\":\"" + download + ".sha256\"," +
+                "\"digest\":\"sha256:4ccd9d3a37e5b3b297bf6cd0b1a2e9442b86f2e9bae0f1a6a3bb35e46719eace\"}," +
+                "{\"name\":\"Nias.Workshop.3dPrinting.Filament.and.Supplies.exe\"," +
+                "\"browser_download_url\":\"" + download + "\"," +
+                "\"digest\":\"sha256:" + digest.ToUpperInvariant() + "\"}]}";
+            var release = UpdateChecker.ParseRelease(json);
+            Assert(release.TagVersion == "1.3.4", "Parsed release tag should be normalized");
+            Assert(release.DownloadUrl == download, "Parser should select the executable asset, got " + release.DownloadUrl);
+            Assert(release.Sha256 == digest, "Parser should normalize the executable SHA-256 digest");
+            Assert(UpdateChecker.IsAllowedDownloadUrl(release.DownloadUrl), "GitHub HTTPS download URL should be allowed");
+            Assert(!UpdateChecker.IsAllowedDownloadUrl("http://github.com/Giampanos/file.exe"),
+                "Plain HTTP download URLs should be rejected");
+            Assert(!UpdateChecker.IsAllowedDownloadUrl("https://example.com/file.exe"),
+                "Non-GitHub download URLs should be rejected");
+            Assert(!UpdateChecker.IsAllowedDownloadUrl("https://github.com.evil.example/file.exe"),
+                "Lookalike download hosts should be rejected");
+            Assert(UpdateChecker.NormalizeSha256("sha256:" + digest.ToUpperInvariant()) == digest,
+                "SHA-256 normalization should strip the prefix and lowercase");
+            Assert(UpdateChecker.NormalizeSha256("not-a-hash") == "",
+                "Invalid SHA-256 digests should be rejected");
+
+            var rejected = false;
+            try { UpdateChecker.ParseRelease("{\"tag_name\":\"v1.3.4\",\"assets\":[]}"); }
+            catch (FormatException) { rejected = true; }
+            Assert(rejected, "A release without an executable asset should be rejected");
+        }
+
+        private static void UpdateInstallerValidation()
+        {
+            var path = UpdateInstaller.BuildDownloadPath("v1.3.4", 1234);
+            Assert(Path.GetFileName(path) == "NiasWorkshopUpdate-1.3.4-1234.exe",
+                "Download path should include the normalized version and process id, got " + path);
+            Assert(string.Equals(Path.GetDirectoryName(path), UpdateInstaller.DownloadFolder,
+                    StringComparison.OrdinalIgnoreCase),
+                "Download path should live in the update temp folder");
+            var weird = UpdateInstaller.BuildDownloadPath("v1:3/4", 7);
+            var weirdName = Path.GetFileName(weird);
+            Assert(weirdName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0,
+                "Generated download file name should be valid, got " + weirdName);
+
+            var temp = Path.Combine(Path.GetTempPath(), "NiasWorkshop-checksum-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+            try
+            {
+                var file = Path.Combine(temp, "payload.bin");
+                File.WriteAllBytes(file, new byte[] { 1, 2, 3, 4, 5 });
+                var hash = Diagnostics.Sha256File(file);
+                Assert(UpdateInstaller.Sha256Matches(file, "sha256:" + hash.ToUpperInvariant()),
+                    "Checksum matching should accept the correct digest");
+                Assert(!UpdateInstaller.Sha256Matches(file, new string('0', 64)),
+                    "Checksum matching should reject a mismatched digest");
+                Assert(!UpdateInstaller.Sha256Matches(file, "not-a-hash"),
+                    "Checksum matching should reject a malformed digest");
+                Assert(!UpdateInstaller.Sha256Matches(Path.Combine(temp, "missing.bin"), hash),
+                    "Checksum matching should reject a missing file");
+                Assert(UpdateInstaller.Validate(Path.Combine(temp, "missing.bin"), "1.3.4", hash) is not null,
+                    "Validation should reject a missing download");
+                File.WriteAllBytes(file, new byte[100]);
+                Assert(UpdateInstaller.Validate(file, "1.3.4", Diagnostics.Sha256File(file)) is not null,
+                    "Validation should reject an incomplete download");
+            }
+            finally
+            {
+                Directory.Delete(temp, true);
+            }
+        }
+
+        private static void UpdateCopyPreservesStreams()
+        {
+            var temp = Path.Combine(Path.GetTempPath(), "NiasWorkshop-update-copy-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+            try
+            {
+                var source = Path.Combine(temp, "downloaded.exe");
+                var target = Path.Combine(temp, "installed.exe");
+                var streamPath = target + ":NiasInventoryA";
+                File.WriteAllText(source, "new executable bytes");
+                File.WriteAllText(target, "old executable bytes");
+                WriteAds(streamPath, "inventory stream payload");
+                Assert(UpdateInstaller.CopyUpdate(source, target),
+                    "CopyUpdate should replace the target executable");
+                Assert(File.ReadAllText(target) == "new executable bytes",
+                    "Target executable should contain the new version bytes");
+                Assert(ReadAds(streamPath) == "inventory stream payload",
+                    "Inventory streams must survive the auto-update file copy");
+            }
+            finally
+            {
+                Directory.Delete(temp, true);
+            }
         }
 
         private static void DpiScaling()
@@ -1572,6 +1690,16 @@ namespace NiasWorkshop.Tests
             var bytes = Encoding.UTF8.GetBytes(content);
             stream.Write(bytes, 0, bytes.Length);
             stream.Flush(flushToDisk: true);
+        }
+
+        private static string ReadAds(string path)
+        {
+            using var handle = CreateFileW(path, 0x80000000u, 0x00000007u, IntPtr.Zero, 3u, 0x00000080u, IntPtr.Zero);
+            if (handle.IsInvalid)
+                throw new IOException("Could not open test ADS (Win32 error " + Marshal.GetLastWin32Error() + ")");
+            using var stream = new FileStream(handle, FileAccess.Read);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            return reader.ReadToEnd();
         }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]

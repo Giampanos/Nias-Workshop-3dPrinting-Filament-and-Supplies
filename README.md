@@ -1,7 +1,7 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
-[![Latest release](https://img.shields.io/badge/release-v1.3.2-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.3.3-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 [![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/actions)
@@ -11,7 +11,7 @@ nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
 alerts, usage history and run-out forecasts, and produces plain-text, CSV and
 printable lists — all from one single-file executable.
 
-Version **1.3.2**. No installer, no telemetry and no sidecar data files:
+Version **1.3.3**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source) branch.
@@ -66,6 +66,11 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 - **Missing-data and storage-location warnings** for copied/replaced EXEs and
   for network, cloud-synced or non-NTFS volumes.
 - **Single instance per EXE location** with save-conflict detection.
+- **Startup update check:** on launch the app asks GitHub for the latest
+  release. If a newer version exists it offers to download and install it;
+  choose **No** to keep using the current version. Accepted updates are verified
+  with the release's SHA-256 digest, installed in place (keeping the inventory
+  NTFS streams) and restart the app.
 - **Bulk CSV import** with template, plus text, CSV, shopping-list CSV and
   history CSV exports, printable lists, history and per-spool labels.
 - **Accessibility:** Per-Monitor V2 DPI awareness, DPI-scaled layout,
@@ -180,6 +185,10 @@ exported backup files — no extra sidecar files are created. Lifetime and
 monthly usage/spend totals are stored separately so they stay accurate after
 old events roll off the 500-event cap.
 
+The automatic updater replaces the EXE's program bytes in place instead of
+deleting or recreating the file, so the inventory, history and backup streams
+stay attached to the updated EXE.
+
 The app stores a tiny last-known inventory summary in
 `HKCU\Software\NiasWorkshop` (EXE path and item counts, no inventory contents),
 the low-stock threshold settings, the last backup-export time/generation, and
@@ -291,6 +300,10 @@ saved.
   default 2240 × 1480 size is clamped to the available screen working area.
 - The **About** dialog shows the app version, build date, runtime and storage
   notes.
+- On startup the app checks the public GitHub Releases API for a newer version
+  without blocking the window. It prompts only when a newer release exists;
+  network errors are ignored silently so offline use is unaffected. Choose
+  **No** in the prompt to continue normally without downloading anything.
 
 ## Keyboard shortcuts
 
@@ -309,15 +322,25 @@ saved.
 - Unexpected errors show a themed dialog with **Copy details** and append the
   report to `%LOCALAPPDATA%\NiasWorkshop\error.log`.
 - A `--smoke-test` startup flag opens the main window and closes it shortly
-  afterwards for automated verification.
+  afterwards for automated verification, and `--no-update-check` skips the
+  startup GitHub update check.
 
 ## Privacy
 
-- Everything runs locally; the app makes no network requests and has no
+- Inventory, history, backups and print data stay local; the app has no
   accounts, telemetry, analytics or background services.
-- Inventory stays inside the EXE on your own PC. Backup files are written only
-  when you choose **Export backup…** (or export a list/CSV), and print previews
-  stay local.
+- On each normal launch (unless started with `--no-update-check`), the app
+  sends an unauthenticated HTTPS request to GitHub's public Releases API for
+  this repository to read the latest version tag and executable digest. If you
+  choose **Yes** in the update prompt, it downloads the release EXE from GitHub
+  and verifies it against the published SHA-256 digest. Choosing **No** performs
+  no download, and network errors are ignored silently. Like any GitHub request,
+  this shares your IP address and the app version in the User-Agent with GitHub.
+- Update downloads are temporary files under `%TEMP%\NiasWorkshopUpdate`;
+  downloads older than a day are removed automatically on a later launch.
+- Inventory stays inside the EXE on your own PC. Backup and export files are
+  written only when you choose **Export backup…** (or export a list/CSV), and
+  print previews stay local.
 - The only registry data is the small settings/memory key described under
   [Inventory storage](#inventory-storage-one-exe-no-sidecar-files).
 
@@ -369,8 +392,10 @@ text/CSV/shopping/history export formats, CSV import round-trip and quoted
 parsing, run-out forecasting and brand usage, spool label text, per-tab view
 filtering/sorting, storage-location warnings, DPI scaling, backup-reminder
 maths, schema migration, theme/high-contrast resolution, page footers,
-startup-size and window-placement clamping, About metadata and the
-missing-stream warning decision logic.
+startup-size and window-placement clamping, About metadata, update version
+comparison/release parsing, update checksum/path validation, in-place update
+copying with NTFS stream preservation, and the missing-stream warning decision
+logic.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
@@ -400,7 +425,7 @@ to the `source` branch, pull requests and manual dispatches:
    workflow artifacts.
 
 Tag-based releases use `.github/workflows/release.yml`: pushing a tag such as
-`v1.3.2` verifies the tag matches the version in `Program.cs`, runs the tests,
+`v1.3.3` verifies the tag matches the version in `Program.cs`, runs the tests,
 builds the EXE, optionally signs it when repository secrets
 `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are configured, and
 creates a GitHub Release with the built
@@ -426,8 +451,12 @@ Theme.cs                Dark palette, high-contrast system colours and DPI scale
 StorageChecks.cs        NTFS/network/cloud storage-location warnings
 Diagnostics.cs          Crash dialog and rolling error log
 PrintService.cs         Print preview, page splitting/footer and printing helper
-Program.cs              Entry point, single-instance mutex, version metadata and app info
+UpdateChecker.cs        GitHub latest-release check, digest parsing and version comparison
+UpdateDialog.cs         Update download progress dialog and integrity verification UI
+UpdateInstaller.cs      Update download, validation and in-place EXE update preserving NTFS streams
+Program.cs              Entry point, update-apply helper, single-instance mutex, version metadata and app info
 MainForm.cs             WinForms shell, navigation, DPI and startup
+MainForm.Update.cs      Startup update prompt and download/restart flow
 MainForm.View.cs        Tab views, search/filter state and list rows
 MainForm.InventoryActions.cs   Inventory/shopping actions and undo hooks
 MainForm.DialogActions.cs      Backup, import/export, settings and About dialogs
@@ -440,7 +469,7 @@ app.manifest            Per-Monitor V2 DPI and Windows compatibility manifest
 build.ps1               Roslyn build script (outputs dist\Nias Workshop 3dPrinting Filament and Supplies.exe and .sha256)
 assets\filament.ico     Application icon
 screenshots\            README screenshots
-tests\run-tests.ps1     Runs the 44-test unit harness
+tests\run-tests.ps1     Runs the 47-test unit harness
 tests\                  Test harness, PowerShell test runner and EXE smoke test
 .github\workflows\ci.yml         Build, test, smoke test and artifact upload
 .github\workflows\release.yml    Tag-based GitHub Release with EXE and checksum
@@ -466,8 +495,11 @@ CODE_SIGNING_POLICY.md  Code signing status, process, roles and privacy statemen
   same EXE on NTFS (or copy it with a stream-aware tool). Because the app
   remembers its last inventory location, a copied EXE that arrives without its
   streams shows a missing-data warning.
-- **No automatic updates.** New versions are published as GitHub Releases; the
-  app does not check for or install updates by itself.
+- **Automatic updates need internet access and a writable EXE location.** On
+  startup the app checks the public GitHub release feed and offers newer
+  versions. If the folder containing the EXE is not writable (for example
+  `Program Files` without elevation) or GitHub is unreachable, the app keeps
+  running on the current version; download a new release manually in that case.
 - **Unsigned by default.** Local builds are unsigned unless you configure
   `NIAS_SIGN_CERT`; Windows SmartScreen may warn when downloading an unsigned
   build.

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -10,9 +11,9 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("3D printing filament, nozzle and shopping inventory")]
 [assembly: AssemblyCompany("Nias Workshop")]
 [assembly: AssemblyProduct("NiasWorkshop")]
-[assembly: AssemblyVersion("1.3.2.0")]
-[assembly: AssemblyFileVersion("1.3.2.0")]
-[assembly: AssemblyInformationalVersion("1.3.2")]
+[assembly: AssemblyVersion("1.3.3.0")]
+[assembly: AssemblyFileVersion("1.3.3.0")]
+[assembly: AssemblyInformationalVersion("1.3.3")]
 
 namespace NiasWorkshop;
 
@@ -21,13 +22,58 @@ internal static class Program
     private static Mutex? instanceMutex;
 
     [STAThread]
-    private static void Main()
+    private static int Main(string[] args)
     {
         var smokeTest = false;
-        foreach (var argument in Environment.GetCommandLineArgs())
+        var skipUpdateCheck = false;
+        var applyUpdate = false;
+        var applyTarget = "";
+        var applyPid = 0;
+        for (var i = 0; i < args.Length; i++)
         {
-            if (string.Equals(argument, "--smoke-test", StringComparison.OrdinalIgnoreCase)) smokeTest = true;
+            var argument = args[i] ?? "";
+            if (string.Equals(argument, "--smoke-test", StringComparison.OrdinalIgnoreCase))
+            {
+                smokeTest = true;
+            }
+            else if (string.Equals(argument, "--no-update-check", StringComparison.OrdinalIgnoreCase))
+            {
+                skipUpdateCheck = true;
+            }
+            else if (string.Equals(argument, "--apply-update", StringComparison.OrdinalIgnoreCase))
+            {
+                applyUpdate = true;
+                if (i + 2 < args.Length)
+                {
+                    applyTarget = args[i + 1] ?? "";
+                    int.TryParse(args[i + 2], NumberStyles.Integer, CultureInfo.InvariantCulture, out applyPid);
+                    i += 2;
+                }
+            }
         }
+
+        if (applyUpdate)
+        {
+            var applied = false;
+            try
+            {
+                applied = UpdateInstaller.ApplyUpdate(applyTarget, applyPid);
+            }
+            catch
+            {
+            }
+            if (!applied)
+            {
+                MessageBox.Show(
+                    "The update could not be installed automatically.\n\n" +
+                    "Download the latest version from the GitHub releases page and replace this file manually:\n" +
+                    AppInfo.ReleasesUrl,
+                    "Nias Workshop update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return 1;
+            }
+            return 0;
+        }
+
         instanceMutex = AcquireInstanceMutex();
         if (instanceMutex is null)
         {
@@ -35,7 +81,7 @@ internal static class Program
                 "Nias Workshop is already running from this location.\n\n" +
                 "Close the other window first. Running two copies of the same EXE at once could overwrite each other’s inventory.",
                 "Nias Workshop already running", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
+            return 0;
         }
 
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -43,9 +89,10 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Diagnostics.Report(e.ExceptionObject as Exception);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        UpdateInstaller.CleanupOldDownloads();
         try
         {
-            Application.Run(new MainForm(smokeTest));
+            Application.Run(new MainForm(smokeTest, skipUpdateCheck));
         }
         finally
         {
@@ -59,6 +106,7 @@ internal static class Program
             instanceMutex.Dispose();
             instanceMutex = null;
         }
+        return 0;
     }
 
     private static Mutex? AcquireInstanceMutex()
@@ -77,8 +125,21 @@ internal static class AppInfo
 {
     public const string ProductName = "Nias Workshop 3D Printing Filament & Supplies";
     public const string TargetFramework = ".NET Framework 4.8";
+    public const string RepositoryUrl = "https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies";
+    public const string ApiRepositoryUrl = "https://api.github.com/repos/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies";
+    public const string ReleasesUrl = RepositoryUrl + "/releases";
+    public const string LatestReleaseApiUrl = ApiRepositoryUrl + "/releases/latest";
+    public const string LatestDownloadUrl = RepositoryUrl + "/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe";
 
     public static string ExePath => Application.ExecutablePath;
+
+    public static string ReleaseVersion()
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Trim();
+        if (!string.IsNullOrWhiteSpace(informational)) return informational!;
+        return assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+    }
 
     public static string VersionText()
     {

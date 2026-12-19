@@ -46,6 +46,7 @@ public sealed partial class MainForm : Form
     private int lastDeviceDpi = 96;
     private TabPage? lastFilterPage;
     private readonly bool smokeTest;
+    private readonly bool skipUpdateCheck;
     private System.Windows.Forms.Timer? smokeTimer;
     private readonly Dictionary<string, TabViewState> viewStates = ViewStateStore.Load();
     private Color ink => Theme.Ink;
@@ -75,9 +76,10 @@ public sealed partial class MainForm : Form
     {
     }
 
-    internal MainForm(bool smokeTest)
+    internal MainForm(bool smokeTest, bool skipUpdateCheck = false)
     {
         this.smokeTest = smokeTest;
+        this.skipUpdateCheck = skipUpdateCheck;
         uiScale = DetectUiScale();
         lastDeviceDpi = (int)Math.Round(uiScale * 96f);
         // Static controls scale with the monitor; S() covers rows created later.
@@ -131,6 +133,7 @@ public sealed partial class MainForm : Form
                 return;
             }
             CheckInventoryStreams(loaded);
+            if (!skipUpdateCheck) StartStartupUpdateCheck();
         };
         Resize += (_, _) => SchedulePlacementSave();
         Move += (_, _) => SchedulePlacementSave();

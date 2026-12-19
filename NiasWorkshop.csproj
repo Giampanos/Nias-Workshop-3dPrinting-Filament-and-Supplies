@@ -50,6 +50,7 @@
     <Compile Include="MainForm.cs" />
     <Compile Include="MainForm.DialogActions.cs" />
     <Compile Include="MainForm.InventoryActions.cs" />
+    <Compile Include="MainForm.Update.cs" />
     <Compile Include="MainForm.View.cs" />
     <Compile Include="Models.cs" />
     <Compile Include="PrintService.cs" />
@@ -60,6 +61,9 @@
     <Compile Include="SpoolInventory.cs" />
     <Compile Include="StorageChecks.cs" />
     <Compile Include="Theme.cs" />
+    <Compile Include="UpdateChecker.cs" />
+    <Compile Include="UpdateDialog.cs" />
+    <Compile Include="UpdateInstaller.cs" />
     <Compile Include="ViewLogic.cs" />
   </ItemGroup>
   <ItemGroup>

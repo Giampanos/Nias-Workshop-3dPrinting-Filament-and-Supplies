@@ -24,7 +24,7 @@ Copy-Item -LiteralPath $Exe -Destination $copy
 
 $process = $null
 try {
-    $process = Start-Process -FilePath $copy -ArgumentList '--smoke-test' -PassThru
+    $process = Start-Process -FilePath $copy -ArgumentList '--smoke-test --no-update-check' -PassThru
     $deadline = (Get-Date).AddSeconds(25)
     $opened = $false
     while ((Get-Date) -lt $deadline) {
