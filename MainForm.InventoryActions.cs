@@ -114,13 +114,40 @@ public sealed partial class MainForm
         RefreshFilamentViews();
     }
 
+    internal static void RebuildNozzleSystemSuggestions(ComboBox printerBrand, ComboBox nozzleSystem)
+    {
+        var brand = printerBrand.Text.Trim();
+        // Custom brands remain free text; only known printer brands replace the list.
+        if (!ReferenceCatalog.PrinterBrands.Contains(brand, StringComparer.OrdinalIgnoreCase)) return;
+        var available = ReferenceCatalog.NozzleSystemsForBrand(brand);
+        var current = nozzleSystem.Text.Trim();
+        var keep = available.Contains(current, StringComparer.OrdinalIgnoreCase)
+            ? current
+            : ReferenceCatalog.DefaultNozzleSystemForBrand(brand);
+        nozzleSystem.BeginUpdate();
+        try
+        {
+            nozzleSystem.Items.Clear();
+            nozzleSystem.Items.AddRange(available.Cast<object>().ToArray());
+            nozzleSystem.Text = keep;
+            Theme.ClearSelection(nozzleSystem);
+        }
+        finally
+        {
+            nozzleSystem.EndUpdate();
+        }
+    }
+
     private void AddNozzle(NozzleStock? existing = null)
     {
         using var form = new EntryForm(existing is null ? "Add nozzle inventory" : "Edit nozzle");
-        form.AddCombo("Printer brand", ["Bambu Lab", "Creality", "Prusa", "Anycubic", "Elegoo", "Flashforge", "QIDI", "Raise3D", "Voron / custom", "Other"], existing?.PrinterBrand ?? "Bambu Lab");
-        form.AddCombo("Nozzle system", ReferenceCatalog.NozzleSystems, existing?.System ?? "MK8");
-        form.AddCombo("Diameter", ReferenceCatalog.NozzleDiameters, existing?.Diameter ?? "0.4 mm");
-        form.AddCombo("Material", ReferenceCatalog.NozzleMaterials, existing?.Material ?? "Brass");
+        var printerBrand = existing?.PrinterBrand ?? "Bambu Lab";
+        var brandCombo = form.AddEditableCombo("Printer brand", ReferenceCatalog.PrinterBrands, printerBrand);
+        var nozzleSystem = existing?.System ?? ReferenceCatalog.DefaultNozzleSystemForBrand(printerBrand);
+        var systemCombo = form.AddEditableCombo("Nozzle system", ReferenceCatalog.NozzleSystemsForBrand(printerBrand), nozzleSystem);
+        brandCombo.TextChanged += (_, _) => RebuildNozzleSystemSuggestions(brandCombo, systemCombo);
+        form.AddEditableCombo("Diameter", ReferenceCatalog.NozzleDiameters, existing?.Diameter ?? "0.4 mm");
+        form.AddEditableCombo("Material", ReferenceCatalog.NozzleMaterials, existing?.Material ?? "Brass");
         form.AddNumber("Quantity", existing?.Quantity ?? 1, 0, 100000);
         form.AddMoney("Price per nozzle", existing?.PricePerUnit ?? 0m, 0m, 1000000m);
         form.AddText("Notes", existing?.Notes ?? "");
@@ -225,25 +252,31 @@ public sealed partial class MainForm
         using var form = new EntryForm(existing is null ? "Add shopping-list item" : "Edit shopping-list item");
         var category = form.AddCombo("Item type", ["Filament", "Nozzle"], existing?.Category ?? "Filament");
 
-        var brand = form.AddCombo("Filament brand", ReferenceCatalog.FilamentBrands, existing?.Category == "Filament" ? existing.Brand : "Bambu Lab");
+        var brand = form.AddEditableCombo("Filament brand", ReferenceCatalog.FilamentBrands, existing?.Category == "Filament" ? existing.Brand : "Bambu Lab");
         var filamentTypes = ReferenceCatalog.TypesForBrand(existing?.Category == "Filament" ? existing.Brand : "Bambu Lab").ToList();
         if (existing is not null && !string.IsNullOrWhiteSpace(existing.Type) && !filamentTypes.Contains(existing.Type, StringComparer.OrdinalIgnoreCase)) filamentTypes.Add(existing.Type);
-        var filamentType = form.AddCombo("Filament type", filamentTypes, existing?.Category == "Filament" ? existing.Type : "PLA Basic");
+        var filamentType = form.AddEditableCombo("Filament type", filamentTypes, existing?.Category == "Filament" ? existing.Type : "PLA Basic");
         var colors = ReferenceCatalog.ColorsForBrand(existing?.Category == "Filament" ? existing.Brand : "Bambu Lab").ToList();
         if (existing is not null && !string.IsNullOrWhiteSpace(existing.Color) && !colors.Contains(existing.Color, StringComparer.OrdinalIgnoreCase)) colors.Add(existing.Color);
-        var color = form.AddCombo("Filament color", colors, existing?.Category == "Filament" ? existing.Color : "Black");
-        form.AddCombo("Filament diameter", ["1.75 mm", "2.85 mm", "3.00 mm"], existing?.Category == "Filament" ? existing.Diameter : "1.75 mm");
+        var color = form.AddEditableCombo("Filament color", colors, existing?.Category == "Filament" ? existing.Color : "Black");
+        form.AddEditableCombo("Filament diameter", ["1.75 mm", "2.85 mm", "3.00 mm"], existing?.Category == "Filament" ? existing.Diameter : "1.75 mm");
         form.AddNumber("Spool weight (grams)", existing?.Category == "Filament" ? existing.SpoolWeightGrams : 1000, 1, 100000);
         form.AddMoney("Price per spool", existing?.Category == "Filament" ? existing.PricePerSpool : 0m, 0m, 1000000m);
 
-        form.AddCombo("Printer brand", ["Bambu Lab", "Creality", "Prusa", "Anycubic", "Elegoo", "Flashforge", "QIDI", "Raise3D", "Voron / custom", "Other"], existing?.Category == "Nozzle" ? existing.Brand : "Bambu Lab");
-        form.AddCombo("Nozzle system", ReferenceCatalog.NozzleSystems, existing?.Category == "Nozzle" ? existing.Type : "Bambu Lab A1");
-        form.AddCombo("Nozzle diameter", ReferenceCatalog.NozzleDiameters, existing?.Category == "Nozzle" ? existing.Diameter : "0.4 mm");
-        form.AddCombo("Nozzle material", ReferenceCatalog.NozzleMaterials, existing?.Category == "Nozzle" ? existing.Material : "Brass");
+        var shoppingPrinterBrand = existing?.Category == "Nozzle" ? existing.Brand : "Bambu Lab";
+        var printerBrand = form.AddEditableCombo("Printer brand", ReferenceCatalog.PrinterBrands, shoppingPrinterBrand);
+        var shoppingNozzleSystem = existing?.Category == "Nozzle" && !string.IsNullOrWhiteSpace(existing.Type)
+            ? existing.Type
+            : ReferenceCatalog.DefaultNozzleSystemForBrand(shoppingPrinterBrand);
+        var nozzleSystem = form.AddEditableCombo("Nozzle system", ReferenceCatalog.NozzleSystemsForBrand(shoppingPrinterBrand), shoppingNozzleSystem);
+        form.AddEditableCombo("Nozzle diameter", ReferenceCatalog.NozzleDiameters, existing?.Category == "Nozzle" ? existing.Diameter : "0.4 mm");
+        form.AddEditableCombo("Nozzle material", ReferenceCatalog.NozzleMaterials, existing?.Category == "Nozzle" ? existing.Material : "Brass");
         form.AddMoney("Price per nozzle", existing?.Category == "Nozzle" ? existing.PricePerUnit : 0m, 0m, 1000000m);
 
         form.AddNumber("Quantity needed", existing?.Quantity ?? 1, 1, 100000);
         form.AddText("Notes", existing?.Notes ?? "");
+
+        printerBrand.TextChanged += (_, _) => RebuildNozzleSystemSuggestions(printerBrand, nozzleSystem);
 
         var filamentFields = new[] { "Filament brand", "Filament type", "Filament color", "Filament diameter", "Spool weight (grams)", "Price per spool" };
         var nozzleFields = new[] { "Printer brand", "Nozzle system", "Nozzle diameter", "Nozzle material", "Price per nozzle" };
@@ -267,6 +300,7 @@ public sealed partial class MainForm
             filamentType.Items.Clear();
             filamentType.Items.AddRange(availableTypes.Cast<object>().ToArray());
             filamentType.Text = keepType;
+            Theme.ClearSelection(filamentType);
             filamentType.EndUpdate();
 
             var availableColors = ReferenceCatalog.ColorsForBrand(brand.Text);
@@ -275,6 +309,7 @@ public sealed partial class MainForm
             color.Items.Clear();
             color.Items.AddRange(availableColors.Cast<object>().ToArray());
             color.Text = keepColor;
+            Theme.ClearSelection(color);
             color.EndUpdate();
         };
         if (form.ShowDialog(this) != DialogResult.OK) return;

@@ -1,7 +1,7 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
-[![Latest release](https://img.shields.io/badge/release-v1.5.3-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.5.4-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 [![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/actions)
@@ -11,7 +11,7 @@ nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
 alerts, usage history and run-out forecasts, and produces plain-text, CSV and
 printable lists — all from one single-file executable.
 
-Version **1.5.3**. No installer, no telemetry and no sidecar data files:
+Version **1.5.4**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source) branch.
@@ -50,14 +50,23 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
   each section heading, and dark dialogs, combo boxes and scrollbars (system
   colours are kept in high-contrast mode). On short windows the sidebar
   tightens its brand block and privacy note so all six tabs stay reachable.
-- **Filament inventory** with brand/type/color/diameter suggestions, quantity,
-  price per spool, spool weight and notes.
+- **Filament inventory** with 176 embedded brand suggestions and
+  about 2,490 brand-specific product-line choices, plus color and diameter
+  suggestions, quantity, price per spool, spool weight and notes. The offline
+  catalog includes Bambu Lab named lines, eSUN PLA Basic and many other vendor
+  catalogs; suggestion fields also accept any custom typed brand, line, color
+  or size.
 - **Per-spool tracking** for every filament entry: each physical spool has its
   own remaining-grams value, the lowest remaining spool is treated as open,
   **Use…** deducts from a chosen spool, and **Finish spool** removes only the
   selected spool and can be undone.
 - **Nozzle inventory** with printer brand, system, diameter, material, quantity
-  and price per nozzle.
+  and price per nozzle. Printer brands cover 30+ FDM manufacturers plus
+  **Other**, and choosing a brand filters the **Nozzle system** suggestions to
+  its model/hotend families (including Bambu Lab A1/X1/H2/H3, Creality
+  MK8/Unicorn/K2/K3, Prusa V6/Nextruder and more) and compatible aftermarket
+  systems from E3D, Bondtech, Micro Swiss, Phaetus, Mellow, Trianglelab and
+  others. Custom brands and systems remain free text.
 - **Shopping list** with filament/nozzle fields, quantities, optional
   per-spool/per-nozzle prices, **Mark as purchased**, merge or add-separate
   handling for matching stock, and undo.
@@ -430,7 +439,7 @@ The script searches common Visual Studio 2022 install paths and falls back to
 ## Tests
 
 The test suite is a small .NET Framework console harness compiled against all
-app sources. It covers per-spool operations, EXE stream storage and backup
+app sources (52 tests). It covers per-spool operations, EXE stream storage and backup
 ring retention, backup file export/import validation, shopping purchase
 conversion and merge/undo, duplicate filament/nozzle merging, configurable
 low-stock thresholds, low-stock-to-shopping-list behavior (including
@@ -442,8 +451,10 @@ filtering/sorting, storage-location warnings, DPI scaling, backup-reminder
 maths, schema migration, theme/high-contrast resolution, page footers,
 startup-size and window-placement clamping, About metadata and clipboard
 summary, update version comparison/release parsing, update checksum/path
-validation, in-place update copying with NTFS stream preservation, and the
-missing-stream warning decision logic.
+validation, in-place update copying with NTFS stream preservation, the
+missing-stream warning decision logic, offline filament catalog coverage and
+normalization, printer/nozzle compatibility coverage, custom-brand lookup and
+brand-filtered nozzle rebuild behavior, and editable suggestion fields.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
@@ -473,7 +484,7 @@ to the `source` branch, pull requests and manual dispatches:
    workflow artifacts.
 
 Tag-based releases use `.github/workflows/release.yml`: pushing a tag such as
-`v1.5.3` verifies the tag matches the version in `Program.cs`, runs the tests,
+`v1.5.4` verifies the tag matches the version in `Program.cs`, runs the tests,
 builds the EXE, optionally signs it when repository secrets
 `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are configured, and
 creates a GitHub Release with the built
@@ -484,7 +495,8 @@ checksum attached.
 
 ```text
 Models.cs               Inventory, filament, nozzle, shopping-list and history data models
-ReferenceCatalog.cs     Brand/type/color/nozzle suggestion lists
+ReferenceCatalog.cs     Filament/printer/nozzle suggestions, brand filtering and compatibility maps
+CatalogData.cs          Embedded offline filament brand and product-line snapshot
 SpoolInventory.cs       Per-spool remaining-grams operations
 Settings.cs             Low-stock and update preferences, window placement, per-tab view state, backup reminder
 EmbeddedStore.cs        EXE alternate-data-stream store, backup ring/file format, save conflicts
@@ -521,13 +533,13 @@ assets\filament.ico     Multi-resolution blue filament-spool app icon, transpare
 assets\filament-icon.png 512px transparent-background source preview of the app icon
 assets\brand-mark.png  256px brand mark embedded in the EXE and shown in the sidebar and About tab
 screenshots\            README screenshots
-tests\run-tests.ps1     Runs the 48-test unit harness
+tests\run-tests.ps1     Runs the 52-test unit harness
 tests\                  Test harness, PowerShell test runner and EXE smoke test
 .github\workflows\ci.yml         Build, test, smoke test and artifact upload
 .github\workflows\release.yml    Tag-based GitHub Release with EXE and checksum
 .github\FUNDING.yml     PayPal donation link
 Nias Workshop 3dPrinting Filament and Supplies.exe     Packaged EXE copy kept in the repository
-RESEARCH.md             Filament/nozzle reference notes
+RESEARCH.md             Offline filament/nozzle catalog research, compatibility table and sources
 LICENSE                 MIT License
 CODE_SIGNING_POLICY.md  Code signing status, process, roles and privacy statement
 ```
@@ -558,6 +570,9 @@ CODE_SIGNING_POLICY.md  Code signing status, process, roles and privacy statemen
 - Forecasts and low-stock alerts are estimates based on recorded usage and the
   configured thresholds. Saves can conflict when two copies edit the same
   inventory; the app asks which side to keep rather than merging automatically.
+- The filament and nozzle catalogs are an offline reference snapshot (see
+  [RESEARCH.md](RESEARCH.md)), not a live availability or price feed. Printer
+  and hotend revisions change; verify the exact part before ordering.
 
 ## License
 

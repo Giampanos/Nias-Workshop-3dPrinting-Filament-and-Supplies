@@ -137,6 +137,7 @@ internal sealed class SpoolEditForm : Form
             typeCombo.Items.AddRange(availableTypes.Cast<object>().ToArray());
             typeCombo.SelectedItem = availableTypes.Cast<object>().FirstOrDefault(item =>
                 string.Equals(item.ToString(), keepType, StringComparison.OrdinalIgnoreCase)) ?? typeCombo.Items[0];
+            Theme.ClearSelection(typeCombo);
             typeCombo.EndUpdate();
 
             var availableColors = ReferenceCatalog.ColorsForBrand(brandCombo.Text);
@@ -148,6 +149,7 @@ internal sealed class SpoolEditForm : Form
             colorCombo.Items.AddRange(availableColors.Cast<object>().ToArray());
             colorCombo.SelectedItem = availableColors.Cast<object>().FirstOrDefault(item =>
                 string.Equals(item.ToString(), keepColor, StringComparison.OrdinalIgnoreCase)) ?? colorCombo.Items[0];
+            Theme.ClearSelection(colorCombo);
             colorCombo.EndUpdate();
         };
 
@@ -297,6 +299,7 @@ internal sealed class SpoolEditForm : Form
         var options = values.ToList();
         if (!string.IsNullOrWhiteSpace(selected) && !options.Contains(selected, StringComparer.OrdinalIgnoreCase))
             options.Add(selected);
+        combo.DropDownStyle = ComboBoxStyle.DropDown;
         combo.Dock = DockStyle.Fill;
         combo.Items.AddRange(options.Cast<object>().ToArray());
         combo.SelectedItem = options.FirstOrDefault(option => string.Equals(option, selected, StringComparison.OrdinalIgnoreCase))

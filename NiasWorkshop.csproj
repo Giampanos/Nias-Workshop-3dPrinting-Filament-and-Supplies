@@ -38,6 +38,7 @@
   <ItemGroup>
     <Compile Include="AboutInfo.cs" />
     <Compile Include="BackupForm.cs" />
+    <Compile Include="CatalogData.cs" />
     <Compile Include="Diagnostics.cs" />
     <Compile Include="EmbeddedStore.cs" />
     <Compile Include="EntryForm.cs" />

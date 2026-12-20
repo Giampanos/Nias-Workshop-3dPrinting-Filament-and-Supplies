@@ -95,6 +95,13 @@ internal static class Theme
         return button;
     }
 
+    public static void ClearSelection(ComboBox? combo)
+    {
+        if (combo is null) return;
+        combo.SelectionStart = combo.Text?.Length ?? 0;
+        combo.SelectionLength = 0;
+    }
+
     // Asks the Explorer visual style to draw scrollbars, combo boxes and lists
     // with their dark variants on Windows 10/11. Safe to call on any control.
     public static void EnableDarkTheme(Control? control)
@@ -123,6 +130,7 @@ internal static class Theme
     {
         private const int WmPaint = 0x000F;
         private const int WmEraseBkgnd = 0x0014;
+        private const int WmCtlColorListBox = 0x0134;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct PaintStruct
@@ -158,6 +166,22 @@ internal static class Theme
             Theme.EnableDarkTheme(this);
         }
 
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (DropDownStyle == ComboBoxStyle.DropDown)
+            {
+                // Selecting an item before the handle exists leaves all text
+                // selected once the native edit child is created.
+                BeginInvoke(new Action(() =>
+                {
+                    if (!IsDisposed) ClearSelection();
+                }));
+            }
+        }
+
+        internal void ClearSelection() => Theme.ClearSelection(this);
+
         protected override void OnDrawItem(DrawItemEventArgs e)
         {
             if (e.Index < 0 || e.Index >= Items.Count) return;
@@ -177,8 +201,18 @@ internal static class Theme
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
 
+        private IntPtr themedListHandle;
+
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WmCtlColorListBox && !Theme.HighContrast && m.LParam != IntPtr.Zero &&
+                m.LParam != themedListHandle)
+            {
+                // The drop-down list is created lazily; apply the dark scrollbar
+                // theme the first time the list asks for its colours.
+                themedListHandle = m.LParam;
+                SetWindowTheme(m.LParam, "DarkMode_Explorer", null);
+            }
             if (m.Msg == WmEraseBkgnd)
             {
                 m.Result = (IntPtr)1;
@@ -208,21 +242,27 @@ internal static class Theme
             using (var pen = new Pen(border))
                 graphics.DrawRectangle(pen, 0, 0, width - 1, height - 1);
 
-            var text = GetItemText(SelectedItem);
-            int arrowZone = Math.Max(22 * scale, 24 * scale);
-            var textBounds = new Rectangle(8 * scale, 0, Math.Max(1, width - arrowZone - 6 * scale), height);
-            TextRenderer.DrawText(graphics, text, Font, textBounds,
-                Enabled ? Theme.Text : Theme.Disabled,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            // DropDownList combos paint their own selection; editable combos let
+            // the native child edit control display any typed text instead.
+            var text = DropDownStyle == ComboBoxStyle.DropDownList ? GetItemText(SelectedItem) : "";
+            if (text.Length > 0)
+            {
+                int arrowZone = Math.Max(22 * scale, 24 * scale);
+                var textBounds = new Rectangle(8 * scale, 0, Math.Max(1, width - arrowZone - 6 * scale), height);
+                TextRenderer.DrawText(graphics, text, Font, textBounds,
+                    Enabled ? Theme.Text : Theme.Disabled,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            }
 
-            // Chevron in the right-hand zone.
+            // Chevron in the right-hand zone. Editable combos reserve a wider
+            // native edit/button boundary, so keep the glyph inside that zone.
             using var arrowPen = new Pen(Enabled ? Theme.Muted : Theme.Disabled, 1.6f * scale)
             {
                 StartCap = System.Drawing.Drawing2D.LineCap.Round,
                 EndCap = System.Drawing.Drawing2D.LineCap.Round,
                 LineJoin = System.Drawing.Drawing2D.LineJoin.Round
             };
-            float cx = width - 15 * scale;
+            float cx = width - (DropDownStyle == ComboBoxStyle.DropDownList ? 15 : 11) * scale;
             float cy = height / 2f;
             float half = 4.5f * scale;
             float wing = 2.5f * scale;

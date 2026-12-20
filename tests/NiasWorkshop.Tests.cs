@@ -64,6 +64,10 @@ namespace NiasWorkshop.Tests
             Run("StorageChecks storage location warnings", StorageLocationWarnings);
             Run("Theme high-contrast palette resolution", ThemePalette);
             Run("PrintService page footer", PageFooterText);
+            Run("ReferenceCatalog filament brand and product-line coverage", ReferenceCatalogFilamentCoverage);
+            Run("ReferenceCatalog printer and nozzle compatibility coverage", ReferenceCatalogNozzleCoverage);
+            Run("ReferenceCatalog custom-brand and case-insensitive lookup", ReferenceCatalogCustomLookup);
+            Run("EntryForm editable suggestion fields keep custom values", EntryFormEditableCombos);
 
             Console.WriteLine();
             Console.WriteLine($"Passed: {passed}, Failed: {failed}");
@@ -1238,9 +1242,9 @@ namespace NiasWorkshop.Tests
 
         private static void AppInfoMetadata()
         {
-            Assert(AppInfo.VersionText().IndexOf("1.5.3", StringComparison.Ordinal) >= 0,
+            Assert(AppInfo.VersionText().IndexOf("1.5.4", StringComparison.Ordinal) >= 0,
                 "Version text should include the app version, got " + AppInfo.VersionText());
-            Assert(AppInfo.ReleaseVersion() == "1.5.3",
+            Assert(AppInfo.ReleaseVersion() == "1.5.4",
                 "Release version should match the assembly informational version, got " + AppInfo.ReleaseVersion());
             Assert(AppInfo.LatestReleaseApiUrl.StartsWith("https://api.github.com/repos/", StringComparison.Ordinal),
                 "Latest release API URL should use api.github.com, got " + AppInfo.LatestReleaseApiUrl);
@@ -1710,6 +1714,244 @@ namespace NiasWorkshop.Tests
             Assert(footer.IndexOf("Page 3", StringComparison.Ordinal) >= 0, "Footer should include the page number");
             Assert(footer.IndexOf("2026-12-16 14:05", StringComparison.Ordinal) >= 0, "Footer should include the print date");
             Assert(footer.IndexOf("Nias Workshop", StringComparison.Ordinal) >= 0, "Footer should name the app");
+        }
+
+        private static void ReferenceCatalogFilamentCoverage()
+        {
+            var requiredBrands = new[]
+            {
+                "Bambu Lab", "eSUN", "Polymaker", "SUNLU", "Prusament", "Overture", "Hatchbox",
+                "Elegoo", "Creality", "Anycubic", "Flashforge", "QIDI Tech", "Raise3D", "Spectrum",
+                "Fiberlogy", "FormFutura", "3DXTECH", "AzureFilm", "MatterHackers", "NinjaTek"
+            };
+            foreach (var brand in requiredBrands)
+                Assert(ReferenceCatalog.FilamentBrands.Contains(brand, StringComparer.OrdinalIgnoreCase),
+                    "Filament brand list should include " + brand);
+            Assert(ReferenceCatalog.FilamentBrands.Length >= 170,
+                "Filament catalog should cover the Open Filament Database brand set");
+            Assert(ReferenceCatalog.FilamentBrands.Last() == "Other", "Other should be the last filament brand");
+            AssertUnique(ReferenceCatalog.FilamentBrands, "filament brands");
+            AssertUnique(ReferenceCatalog.FilamentTypes, "fallback filament types");
+            Assert(ReferenceCatalog.FilamentTypes.Contains("PLA") &&
+                   ReferenceCatalog.FilamentTypes.Contains("PETG") &&
+                   ReferenceCatalog.FilamentTypes.Contains("PPS-CF") &&
+                   ReferenceCatalog.FilamentTypes.Contains("PEEK") &&
+                   ReferenceCatalog.FilamentTypes.Contains("PEI / ULTEM"),
+                "Fallback filament types should cover modern material families");
+
+            var totalTypes = 0;
+            foreach (var brand in ReferenceCatalog.FilamentBrands)
+            {
+                var types = ReferenceCatalog.TypesForBrand(brand);
+                totalTypes += types.Length;
+                Assert(types.Length >= 2, brand + " should have a product-line list");
+                Assert(types.Last() == "Other", brand + " should end its type list with Other");
+                AssertUnique(types, brand + " filament types");
+                foreach (var type in types)
+                {
+                    Assert(!string.IsNullOrWhiteSpace(type) && type == type.Trim() && !type.Contains("  "),
+                        brand + " has an untrimmed blank type");
+                    Assert(type.IndexOf('\uFFFD') < 0 && type.IndexOf('?') < 0,
+                        brand + " has an unreadable type: " + type);
+                }
+            }
+            Assert(totalTypes >= 2000, "Catalog should list at least 2,000 brand/product-line entries");
+
+            var bambu = ReferenceCatalog.TypesForBrand("Bambu Lab");
+            Assert(bambu.Contains("PLA Basic") && bambu.Contains("PLA Matte") &&
+                   bambu.Contains("PLA Silk+") && bambu.Contains("PLA Tough+") &&
+                   bambu.Contains("PETG HF") && bambu.Contains("ABS-GF") &&
+                   bambu.Contains("TPU 95A HF") && bambu.Contains("Support for PLA"),
+                "Bambu Lab should have its current named product lines");
+            Assert(!bambu.Contains("PLA+", StringComparer.OrdinalIgnoreCase),
+                "Bambu Lab should not suggest a PLA+ line it does not sell");
+            var esun = ReferenceCatalog.TypesForBrand("eSUN");
+            Assert(esun.Contains("PLA Basic") && esun.Contains("PLA+") &&
+                   esun.Contains("PLA+ HS") && esun.Contains("ABS+") &&
+                   esun.Contains("PETG Basic") && esun.Contains("TPU 95A"),
+                "eSUN should include PLA Basic, PLA+ and its common lines");
+            Assert(!ReferenceCatalog.TypesForBrand("Cookiecad").Any(t => t.Contains("(purple)")),
+                "Normalized catalog names should not keep truncated color suffixes");
+
+            Assert(ReferenceCatalog.DefaultTypeForBrand("Bambu Lab") == "PLA Basic",
+                "Bambu Lab should default to PLA Basic");
+            Assert(ReferenceCatalog.DefaultTypeForBrand("eSUN") == "PLA Basic",
+                "eSUN should default to PLA Basic");
+            Assert(ReferenceCatalog.DefaultTypeForBrand("Polymaker") == "PLA",
+                "Polymaker should default to PLA");
+            Assert(ReferenceCatalog.ColorsForBrand("Bambu Lab")[0] == "Jade White",
+                "Bambu Lab should use its published color names");
+            Assert(ReferenceCatalog.ColorsForBrand("eSUN").Contains("Fire Engine Red"),
+                "eSUN should include its published color names");
+            Assert(ReferenceCatalog.ColorsForBrand("SUNLU").Contains("Roasted Chestnut"),
+                "SUNLU should include its published color names");
+            Assert(ReferenceCatalog.ColorsForBrand("Acme Custom").Contains("Black") &&
+                   ReferenceCatalog.ColorsForBrand("Acme Custom").Last() == "Other / custom",
+                "Unknown filament brands should fall back to common colors");
+        }
+
+        private static void ReferenceCatalogNozzleCoverage()
+        {
+            Assert(ReferenceCatalog.PrinterBrands.Length >= 34, "Printer brand list should cover modern FDM brands");
+            Assert(ReferenceCatalog.PrinterBrands.Last() == "Other", "Other should be the last printer brand");
+            AssertUnique(ReferenceCatalog.PrinterBrands, "printer brands");
+            AssertUnique(ReferenceCatalog.NozzleSystems, "all nozzle systems");
+            AssertUnique(ReferenceCatalog.NozzleVendors, "nozzle vendors");
+
+            foreach (var brand in ReferenceCatalog.PrinterBrands)
+            {
+                var systems = ReferenceCatalog.NozzleSystemsForBrand(brand);
+                Assert(systems.Length >= 2, brand + " should have nozzle system choices");
+                Assert(systems.Last() == "Other / custom", brand + " should end with Other / custom");
+                AssertUnique(systems, brand + " nozzle systems");
+                Assert(systems.Contains(ReferenceCatalog.DefaultNozzleSystemForBrand(brand), StringComparer.OrdinalIgnoreCase),
+                    brand + " default nozzle system should be one of its suggestions");
+                foreach (var system in systems)
+                {
+                    Assert(!string.IsNullOrWhiteSpace(system) && system == system.Trim() && !system.Contains("  "),
+                        brand + " has an untrimmed blank nozzle system");
+                    Assert(system.IndexOf('\uFFFD') < 0 && system.IndexOf('?') < 0,
+                        brand + " has an unreadable nozzle system: " + system);
+                }
+            }
+
+            AssertSystemContains("Bambu Lab", "A1 / A1 mini / A2L", "X1/P1", "H2/P2/X2", "H2C Vortek",
+                "H3/P3", "1.75 mm", "2.85 mm", "BIQU Panda Revo", "E3D High Flow ObXidian");
+            AssertSystemContains("Creality", "MK8", "Ender-5 Max", "Ender-7", "K1 / K1 Max",
+                "Unicorn", "K2 Plus", "K3", "E3D ObXidian High Flow Unicorn");
+            AssertSystemContains("Prusa", "Prusa V6", "Nextruder", "V6 adapter", "Bondtech CHT (Nextruder)");
+            AssertSystemContains("Anycubic", "Kobra 2 Series", "Kobra 3 / Kobra 3 V2", "Kobra 3 Max V2",
+                "Kobra S1", "Kobra 4 / Kobra X", "Kobra Max");
+            AssertSystemContains("Elegoo", "Neptune 3", "Neptune 4 / 4 Pro", "Neptune 4 Plus / 4 Max",
+                "Centauri Carbon", "OrangeStorm Giga");
+            AssertSystemContains("Flashforge", "Adventurer 3", "Adventurer 5M", "Creator 5",
+                "Creator 4", "Guider 3 Ultra");
+            AssertSystemContains("QIDI", "Q1 Pro / X-Max 3", "Plus4", "Max4", "Q2 / Plus5",
+                "X-Max / X-Plus");
+            AssertSystemContains("Raise3D", "Raise3D V3", "V3H", "Pro3 HS");
+            AssertSystemContains("Sovol", "SV06 / SV06 ACE", "SV06 Plus / SV07", "SV08 / SV08 MAX");
+            AssertSystemContains("Artillery", "Volcano", "Sidewinder X1", "Genius Pro");
+            AssertSystemContains("Snapmaker", "2.0 / Artisan", "J1 / J1s", "U1");
+            AssertSystemContains("Peopoly", "Magneto X", "E3D V6", "E3D SuperVolcano");
+            AssertSystemContains("Mingda", "Magician X", "Rock 3", "E3D V6");
+            AssertSystemContains("MakerGear", "MakerGear V4", "M2 / M3");
+            AssertSystemContains("BCN3D", "Epsilon Hotend Family", "Sigma / Sigmax");
+            AssertSystemContains("Voron / custom", "E3D V6", "Volcano", "E3D Revo",
+                "Phaetus Dragon / Rapido", "Mellow NF-Crazy / NF-Pro", "Bondtech CHT (V6)");
+            AssertSystemContains("FLSUN", "FLSUN V6", "T1 / S1");
+            AssertSystemContains("BIQU / BigTreeTech", "Hurakan", "H2 / H2O");
+
+            var vendors = ReferenceCatalog.NozzleVendors;
+            foreach (var vendor in new[] { "Bambu Lab", "Creality", "Prusa", "Anycubic", "Elegoo",
+                         "Flashforge", "QIDI", "Raise3D", "Peopoly", "MakerGear", "BCN3D",
+                         "E3D", "Bondtech", "Micro Swiss", "Phaetus", "Mellow", "Trianglelab",
+                         "Slice Engineering", "Olsson Ruby", "DiamondBack" })
+                Assert(vendors.Contains(vendor, StringComparer.OrdinalIgnoreCase),
+                    "Nozzle vendor list should include " + vendor);
+            Assert(vendors.Last() == "Other", "Other should be the last nozzle vendor");
+
+            foreach (var size in new[] { "0.2 mm", "0.25 mm", "0.4 mm", "0.6 mm", "0.8 mm", "1.0 mm" })
+                Assert(ReferenceCatalog.NozzleDiameters.Contains(size), "Nozzle diameters should include " + size);
+            foreach (var material in new[] { "Brass", "Plated copper", "Hardened steel", "Tungsten carbide", "Ruby / abrasive tip" })
+                Assert(ReferenceCatalog.NozzleMaterials.Contains(material), "Nozzle materials should include " + material);
+        }
+
+        private static void ReferenceCatalogCustomLookup()
+        {
+            Assert(ReferenceCatalog.TypesForBrand("Acme Custom Filaments").SequenceEqual(ReferenceCatalog.FilamentTypes),
+                "Unknown filament brands should use the general material list");
+            Assert(ReferenceCatalog.TypesForBrand(null!).SequenceEqual(ReferenceCatalog.FilamentTypes) &&
+                   ReferenceCatalog.TypesForBrand("  ").SequenceEqual(ReferenceCatalog.FilamentTypes),
+                "Blank filament brands should use the general material list");
+            Assert(ReferenceCatalog.DefaultTypeForBrand("Acme Custom Filaments") == "PLA" &&
+                   ReferenceCatalog.DefaultTypeForBrand("Other") == "PLA",
+                "Custom filament brands should default to PLA");
+            Assert(ReferenceCatalog.ColorsForBrand(null!).SequenceEqual(ReferenceCatalog.ColorsForBrand("Acme Custom")),
+                "Null and unknown filament brands should share the common color list");
+
+            Assert(ReferenceCatalog.TypesForBrand("ESUN").SequenceEqual(ReferenceCatalog.TypesForBrand("eSUN")),
+                "Filament brand lookup should be case-insensitive");
+            Assert(ReferenceCatalog.ColorsForBrand("BAMBU LAB").SequenceEqual(ReferenceCatalog.ColorsForBrand("Bambu Lab")),
+                "Color lookup should be case-insensitive");
+            Assert(ReferenceCatalog.NozzleSystemsForBrand("bambu lab").SequenceEqual(
+                    ReferenceCatalog.NozzleSystemsForBrand("Bambu Lab")),
+                "Printer brand lookup should be case-insensitive");
+
+            var allSystems = ReferenceCatalog.NozzleSystems;
+            Assert(ReferenceCatalog.NozzleSystemsForBrand("Acme Custom Printer").SequenceEqual(allSystems) &&
+                   ReferenceCatalog.NozzleSystemsForBrand("").SequenceEqual(allSystems) &&
+                   ReferenceCatalog.NozzleSystemsForBrand(null!).SequenceEqual(allSystems),
+                "Unknown or blank printer brands should expose every nozzle system");
+            Assert(ReferenceCatalog.DefaultNozzleSystemForBrand("Acme Custom Printer") == "MK8" &&
+                   ReferenceCatalog.DefaultNozzleSystemForBrand("Other") == "MK8",
+                "Unknown printer brands should default to MK8");
+
+            using var brandCombo = new System.Windows.Forms.ComboBox
+            {
+                DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDown
+            };
+            using var systemCombo = new System.Windows.Forms.ComboBox
+            {
+                DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDown
+            };
+            brandCombo.Items.AddRange(ReferenceCatalog.PrinterBrands.Cast<object>().ToArray());
+            systemCombo.Items.AddRange(ReferenceCatalog.NozzleSystemsForBrand("Anycubic").Cast<object>().ToArray());
+            brandCombo.Text = "Anycubic";
+            systemCombo.Text = "Anycubic Kobra S1 / Kobra S1 Max";
+            NiasWorkshop.MainForm.RebuildNozzleSystemSuggestions(brandCombo, systemCombo);
+            Assert(systemCombo.Text == "Anycubic Kobra S1 / Kobra S1 Max",
+                "Rebuilding the same printer brand should keep its current nozzle system");
+
+            brandCombo.Text = "Creality";
+            NiasWorkshop.MainForm.RebuildNozzleSystemSuggestions(brandCombo, systemCombo);
+            Assert(systemCombo.Items.Cast<object>().Any(item => item.ToString()!.Contains("Creality Unicorn")) &&
+                   !systemCombo.Items.Cast<object>().Any(item => item.ToString()!.Contains("Kobra S1")),
+                "Changing printer brand should replace nozzle systems for the new brand");
+            Assert(systemCombo.Text == ReferenceCatalog.DefaultNozzleSystemForBrand("Creality"),
+                "Changing printer brand should select its default nozzle system");
+
+            brandCombo.Text = "Acme Custom Printer";
+            systemCombo.Text = "Workshop custom hotend";
+            var itemCount = systemCombo.Items.Count;
+            NiasWorkshop.MainForm.RebuildNozzleSystemSuggestions(brandCombo, systemCombo);
+            Assert(systemCombo.Items.Count == itemCount && systemCombo.Text == "Workshop custom hotend",
+                "Typing a custom printer brand should leave free-text nozzle systems untouched");
+        }
+
+        private static void EntryFormEditableCombos()
+        {
+            using var form = new NiasWorkshop.EntryForm("Editable fields test");
+            var brand = form.AddEditableCombo("Filament brand", ReferenceCatalog.FilamentBrands, "Bambu Lab");
+            var type = form.AddEditableCombo("Filament type", ReferenceCatalog.TypesForBrand("Bambu Lab"), "PLA Basic");
+            var category = form.AddCombo("Item type", ["Filament", "Nozzle"], "Filament");
+            Assert(brand.DropDownStyle == System.Windows.Forms.ComboBoxStyle.DropDown &&
+                   type.DropDownStyle == System.Windows.Forms.ComboBoxStyle.DropDown,
+                "Suggestion fields should accept custom typed values");
+            Assert(category.DropDownStyle == System.Windows.Forms.ComboBoxStyle.DropDownList,
+                "Fixed-choice fields should remain drop-down lists");
+            brand.Text = "Acme Custom Filaments";
+            type.Text = "Custom experimental blend";
+            Assert(form.Value("Filament brand") == "Acme Custom Filaments" &&
+                   form.Value("Filament type") == "Custom experimental blend",
+                "Editable suggestion fields should preserve custom text");
+            category.SelectedIndex = 1;
+            Assert(form.Value("Item type") == "Nozzle", "Fixed-choice fields should keep their selection");
+        }
+
+        private static void AssertSystemContains(string printerBrand, params string[] expectedFragments)
+        {
+            var systems = ReferenceCatalog.NozzleSystemsForBrand(printerBrand);
+            foreach (var fragment in expectedFragments)
+                Assert(systems.Any(system => system.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0),
+                    printerBrand + " nozzle systems should include " + fragment);
+        }
+
+        private static void AssertUnique(IEnumerable<string> values, string label)
+        {
+            var list = values.ToList();
+            Assert(list.All(value => !string.IsNullOrWhiteSpace(value)), label + " should not contain blanks");
+            Assert(list.Distinct(StringComparer.OrdinalIgnoreCase).Count() == list.Count,
+                label + " should not contain case-insensitive duplicates");
         }
 
         private static void WriteAds(string path, string content)

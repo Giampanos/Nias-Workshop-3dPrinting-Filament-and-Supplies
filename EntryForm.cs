@@ -99,17 +99,30 @@ internal sealed class EntryForm : Form
 
     public ComboBox AddCombo(string name, IEnumerable<string> values, string? selected = null)
     {
+        var control = new Theme.DarkComboBox { Dock = DockStyle.Fill };
+        ConfigureCombo(control, values, selected);
+        AddField(name, control);
+        return control;
+    }
+
+    public ComboBox AddEditableCombo(string name, IEnumerable<string> values, string? selected = null)
+    {
+        var control = new Theme.DarkComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDown };
+        ConfigureCombo(control, values, selected);
+        AddField(name, control);
+        return control;
+    }
+
+    private static void ConfigureCombo(ComboBox control, IEnumerable<string> values, string? selected)
+    {
         var options = values.ToList();
         if (!string.IsNullOrWhiteSpace(selected) && !options.Contains(selected!, StringComparer.OrdinalIgnoreCase))
             options.Add(selected!);
-        var control = new Theme.DarkComboBox { Dock = DockStyle.Fill };
         control.Items.AddRange(options.Cast<object>().ToArray());
         if (!string.IsNullOrWhiteSpace(selected))
             control.SelectedItem = options.FirstOrDefault(option => string.Equals(option, selected, StringComparison.OrdinalIgnoreCase)) ?? control.Items[0];
         else if (control.Items.Count > 0)
             control.SelectedIndex = 0;
-        AddField(name, control);
-        return control;
     }
 
     public void AddNumber(string name, int value, int min, int max)
