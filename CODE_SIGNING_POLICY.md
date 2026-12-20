@@ -40,7 +40,7 @@ downloaded executable matches the artifact produced by the release workflow.
   [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source)
   branch.
 - GitHub Actions compiles the application with `build.ps1 -NoDesktopCopy`
-  (Roslyn `csc.exe` for .NET Framework 4.8) after running the 47-test harness
+  (Roslyn `csc.exe` for .NET Framework 4.8) after running the 48-test harness
   with `tests\run-tests.ps1` and runs `tests\smoke-test.ps1` against the built
   EXE.
 - When signing secrets are present, the release workflow passes the `.pfx`
@@ -68,10 +68,13 @@ If the team grows, these roles and their members will be updated on this page.
 ## Privacy
 
 This program will not transfer any inventory, history, backup or usage data to
-other networked systems. On startup it contacts GitHub's public Releases API
-over HTTPS to check whether a newer version exists (skip with
-`--no-update-check`); if you accept the update prompt, it downloads the release
-executable and verifies its published SHA-256 digest. The application has no
+other networked systems. On startup, when the About tab's **Check for updates
+when the app starts** preference is enabled (on by default), it contacts
+GitHub's public Releases API over HTTPS to check whether a newer version
+exists (skip with `--no-update-check` or by turning the preference off); the
+About tab can also check on demand. If you accept an update prompt or click
+**Download latest version**, it downloads the release executable and verifies
+its published SHA-256 digest. The application has no
 accounts, telemetry or analytics; see the
 [Privacy section](README.md#privacy) of the README. Inventory and history stay
 inside the EXE on the user's own NTFS volume, and backup or export files are
