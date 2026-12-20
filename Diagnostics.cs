@@ -110,35 +110,41 @@ internal sealed class ErrorDialog : Form
     public ErrorDialog(string details, string logPath)
     {
         Text = "Nias Workshop error";
-        Width = 660;
-        Height = 470;
-        MinimumSize = new Size(520, 360);
+        Width = 680;
+        Height = 480;
+        MinimumSize = new Size(540, 380);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = false;
         MaximizeBox = false;
-        BackColor = Theme.Panel;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        BackColor = Theme.Ink;
         ForeColor = Theme.Text;
-        Font = new Font("Segoe UI", 9);
+        Font = Theme.BodyFont;
         WindowAppearance.Attach(this);
 
         var heading = new Label
         {
             Text = "Nias Workshop hit an unexpected error",
             Dock = DockStyle.Top,
-            Height = 34,
-            Padding = new Padding(16, 12, 16, 0),
-            Font = new Font("Segoe UI Semibold", 11, FontStyle.Bold),
-            ForeColor = Theme.Text
+            Height = 44,
+            Padding = new Padding(16, 14, 16, 0),
+            Font = Theme.DialogHeadingFont,
+            ForeColor = Theme.Text,
+            BackColor = Theme.Ink,
+            UseMnemonic = false
         };
         var summary = new Label
         {
             Text = "Your inventory changes are saved after every action, so recent edits should be safe.\n" +
                    (string.IsNullOrWhiteSpace(logPath) ? "The error log could not be written." : "Details were written to: " + logPath),
             Dock = DockStyle.Top,
-            Height = 52,
+            Height = 54,
             Padding = new Padding(16, 4, 16, 0),
-            ForeColor = Theme.Muted
+            ForeColor = Theme.Muted,
+            BackColor = Theme.Ink,
+            Font = Theme.RowDetailFont,
+            UseMnemonic = false
         };
         var box = new TextBox
         {
@@ -148,12 +154,13 @@ internal sealed class ErrorDialog : Form
             WordWrap = false,
             Dock = DockStyle.Fill,
             Text = details,
-            BackColor = Theme.Ink,
+            BackColor = Theme.Panel,
             ForeColor = Theme.Text,
             BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Consolas", 8.5f)
         };
-        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 8, 16, 8) };
+        Theme.EnableDarkTheme(box);
+        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 8, 16, 8), BackColor = Theme.Ink };
         body.Controls.Add(box);
 
         var buttons = new FlowLayoutPanel
@@ -161,30 +168,25 @@ internal sealed class ErrorDialog : Form
             Dock = DockStyle.Bottom,
             Height = 56,
             FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(8),
-            BackColor = Theme.Raised
+            Padding = new Padding(12, 12, 12, 10),
+            BackColor = Theme.Panel
         };
-        var close = new Button
+        buttons.Paint += (_, e) =>
         {
-            Text = "Close",
-            DialogResult = DialogResult.Cancel,
-            Size = new Size(90, 34),
-            BackColor = Theme.Raised,
-            ForeColor = Theme.Text,
-            FlatStyle = FlatStyle.Flat,
-            AccessibleName = "Close error dialog"
+            using var pen = new Pen(Theme.Line);
+            e.Graphics.DrawLine(pen, 0, 0, buttons.Width, 0);
         };
-        close.FlatAppearance.BorderColor = Theme.Line;
-        var copy = new Button
-        {
-            Text = "Copy details",
-            Size = new Size(120, 34),
-            BackColor = Theme.Accent,
-            ForeColor = Theme.Ink,
-            FlatStyle = FlatStyle.Flat,
-            AccessibleName = "Copy error details"
-        };
-        copy.FlatAppearance.BorderSize = 0;
+        var close = Theme.MakeButton("Close", Theme.Raised, Theme.Text);
+        close.AutoSize = false;
+        close.DialogResult = DialogResult.Cancel;
+        close.Size = new Size(90, 34);
+        close.Margin = Padding.Empty;
+        close.AccessibleName = "Close error dialog";
+        var copy = Theme.MakePrimaryButton("Copy details");
+        copy.AutoSize = false;
+        copy.Size = new Size(120, 34);
+        copy.Margin = new Padding(8, 0, 0, 0);
+        copy.AccessibleName = "Copy error details";
         copy.Click += (_, _) =>
         {
             try
@@ -197,10 +199,8 @@ internal sealed class ErrorDialog : Form
         };
         MainForm.AddFocusCue(close);
         MainForm.AddFocusCue(copy);
-        MainForm.MakeRounded(close, 16);
-        MainForm.MakeRounded(copy, 16);
-        buttons.Controls.Add(close);
         buttons.Controls.Add(copy);
+        buttons.Controls.Add(close);
 
         Controls.Add(body);
         Controls.Add(summary);
@@ -208,5 +208,6 @@ internal sealed class ErrorDialog : Form
         Controls.Add(buttons);
         AcceptButton = close;
         CancelButton = close;
+        DpiLayout.ScaleTree(this, DpiLayout.SystemScale());
     }
 }

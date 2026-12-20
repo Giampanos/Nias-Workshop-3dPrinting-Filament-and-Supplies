@@ -90,6 +90,7 @@ $args = @(
     ('/win32manifest:"' + (Join-Path $root 'app.manifest') + '"'),
     ('/win32icon:"' + (Join-Path $root 'assets\filament.ico') + '"'),
     ('/resource:"' + (Join-Path $root 'assets\filament.ico') + '",NiasWorkshop.filament.ico'),
+    ('/resource:"' + (Join-Path $root 'assets\brand-mark.png') + '",NiasWorkshop.brand-mark.png'),
     ('/out:"' + $out + '"')
 ) + $references + $sources
 

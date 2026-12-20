@@ -88,18 +88,23 @@ internal static class WindowAppearance
         if (Theme.HighContrast) return;
         try
         {
+            // Match the companion diagnostic tool: dark title bar tinted to the
+            // sidebar surface with a single-pixel-stroke border and light text.
             var handle = form.Handle;
             var enabled = 1;
-            DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkMode, ref enabled, sizeof(int));
-            DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkModeBefore20H1, ref enabled, sizeof(int));
-            var black = 0; // COLORREF 0x00BBGGRR
-            DwmSetWindowAttribute(handle, DwmwaCaptionColor, ref black, sizeof(int));
-            DwmSetWindowAttribute(handle, DwmwaBorderColor, ref black, sizeof(int));
-            var white = 0x00FFFFFF;
-            DwmSetWindowAttribute(handle, DwmwaTextColor, ref white, sizeof(int));
+            if (DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkMode, ref enabled, sizeof(int)) != 0)
+                DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkModeBefore20H1, ref enabled, sizeof(int));
+            var caption = ColorToColorRef(Theme.Panel);
+            var border = ColorToColorRef(Theme.Line);
+            var text = ColorToColorRef(Theme.Text);
+            DwmSetWindowAttribute(handle, DwmwaCaptionColor, ref caption, sizeof(int));
+            DwmSetWindowAttribute(handle, DwmwaBorderColor, ref border, sizeof(int));
+            DwmSetWindowAttribute(handle, DwmwaTextColor, ref text, sizeof(int));
         }
         catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException || ex is ExternalException)
         {
         }
     }
+
+    private static int ColorToColorRef(Color color) => color.R | (color.G << 8) | (color.B << 16);
 }

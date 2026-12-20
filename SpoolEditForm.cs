@@ -23,31 +23,36 @@ internal sealed class SpoolEditForm : Form
     private readonly Color lineColor = Theme.Line;
     private readonly Color textColor = Theme.Text;
     private readonly Color mutedColor = Theme.Muted;
+    private readonly float uiScale;
 
-    private readonly ComboBox brandCombo = new();
-    private readonly ComboBox typeCombo = new();
-    private readonly ComboBox colorCombo = new();
-    private readonly ComboBox diameterCombo = new();
+    private readonly Theme.DarkComboBox brandCombo = new();
+    private readonly Theme.DarkComboBox typeCombo = new();
+    private readonly Theme.DarkComboBox colorCombo = new();
+    private readonly Theme.DarkComboBox diameterCombo = new();
     private readonly NumericUpDown weightInput = new();
     private readonly NumericUpDown priceInput = new();
     private readonly TextBox notesInput = new();
-    private readonly FlowLayoutPanel spoolList = new();
+    private readonly Panel spoolList = new();
     private readonly Label emptyLabel = new();
     private readonly List<SpoolRow> spoolRows = new();
 
+    private int S(int value) => Math.Max(1, (int)Math.Round(value * uiScale));
+
     public SpoolEditForm(Spool? existing)
     {
+        uiScale = DpiLayout.SystemScale();
         Text = existing is null ? "Add filament to inventory" : "Edit filament";
-        Width = 520;
-        Height = 690;
-        MinimumSize = new Size(480, 580);
+        Width = 540;
+        Height = 700;
+        MinimumSize = new Size(500, 590);
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = false;
         MaximizeBox = false;
+        AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = ink;
         ForeColor = textColor;
-        Font = new Font("Segoe UI", 9);
+        Font = Theme.BodyFont;
         WindowAppearance.Attach(this);
 
         var root = new TableLayoutPanel
@@ -62,7 +67,7 @@ internal sealed class SpoolEditForm : Form
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 306));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
 
         var fieldsTable = new TableLayoutPanel
         {
@@ -79,32 +84,36 @@ internal sealed class SpoolEditForm : Form
         var brandOptions = ReferenceCatalog.FilamentBrands.ToList();
         if (!string.IsNullOrWhiteSpace(selectedBrand) && !brandOptions.Contains(selectedBrand, StringComparer.OrdinalIgnoreCase))
             brandOptions.Add(selectedBrand);
-        ConfigureCombo(brandCombo, brandOptions, selectedBrand);
+        ConfigureCombo(brandCombo, brandOptions, selectedBrand, "Filament brand");
 
         var typeOptions = ReferenceCatalog.TypesForBrand(selectedBrand).ToList();
         var selectedType = existing?.Type ?? ReferenceCatalog.DefaultTypeForBrand(selectedBrand);
         if (!string.IsNullOrWhiteSpace(selectedType) && !typeOptions.Contains(selectedType, StringComparer.OrdinalIgnoreCase))
             typeOptions.Add(selectedType);
-        ConfigureCombo(typeCombo, typeOptions, selectedType);
+        ConfigureCombo(typeCombo, typeOptions, selectedType, "Filament type");
 
         var colorOptions = ReferenceCatalog.ColorsForBrand(selectedBrand).ToList();
         var selectedColor = existing?.Color ?? "Black";
         if (!string.IsNullOrWhiteSpace(selectedColor) && !colorOptions.Contains(selectedColor, StringComparer.OrdinalIgnoreCase))
             colorOptions.Add(selectedColor);
-        ConfigureCombo(colorCombo, colorOptions, selectedColor);
+        ConfigureCombo(colorCombo, colorOptions, selectedColor, "Filament color");
 
-        ConfigureCombo(diameterCombo, ["1.75 mm", "2.85 mm", "3.00 mm"], existing?.Diameter ?? "1.75 mm");
-        diameterCombo.DropDownStyle = ComboBoxStyle.DropDown;
+        ConfigureCombo(diameterCombo, ["1.75 mm", "2.85 mm", "3.00 mm"], existing?.Diameter ?? "1.75 mm", "Filament diameter");
 
         ConfigureNumber(weightInput, existing?.SpoolWeightGrams ?? 1000, 1, 100000);
+        weightInput.AccessibleName = "Spool weight in grams";
         ConfigureMoney(priceInput, existing?.PricePerSpool ?? 0m, 0m, 1000000m);
+        priceInput.AccessibleName = "Price per spool";
         notesInput.Multiline = true;
         notesInput.ScrollBars = ScrollBars.Vertical;
         notesInput.Dock = DockStyle.Fill;
         notesInput.BackColor = raised;
         notesInput.ForeColor = textColor;
         notesInput.BorderStyle = BorderStyle.FixedSingle;
+        notesInput.Font = Theme.BodyFont;
         notesInput.Text = existing?.Notes ?? "";
+        notesInput.AccessibleName = "Notes";
+        Theme.EnableDarkTheme(notesInput);
 
         AddField(fieldsTable, 0, "Brand", brandCombo, 38);
         AddField(fieldsTable, 1, "Filament type", typeCombo, 38);
@@ -116,7 +125,7 @@ internal sealed class SpoolEditForm : Form
 
         brandCombo.TextChanged += (_, _) =>
         {
-            // Avoid rebuilding the type and color lists on every keystroke.
+            // Avoid rebuilding the type and color lists while nothing changed.
             if (!ReferenceCatalog.FilamentBrands.Contains(brandCombo.Text, StringComparer.OrdinalIgnoreCase) &&
                 !string.Equals(brandCombo.Text, "Other", StringComparison.OrdinalIgnoreCase)) return;
             var availableTypes = ReferenceCatalog.TypesForBrand(brandCombo.Text);
@@ -126,7 +135,8 @@ internal sealed class SpoolEditForm : Form
             typeCombo.BeginUpdate();
             typeCombo.Items.Clear();
             typeCombo.Items.AddRange(availableTypes.Cast<object>().ToArray());
-            typeCombo.Text = keepType;
+            typeCombo.SelectedItem = availableTypes.Cast<object>().FirstOrDefault(item =>
+                string.Equals(item.ToString(), keepType, StringComparison.OrdinalIgnoreCase)) ?? typeCombo.Items[0];
             typeCombo.EndUpdate();
 
             var availableColors = ReferenceCatalog.ColorsForBrand(brandCombo.Text);
@@ -136,7 +146,8 @@ internal sealed class SpoolEditForm : Form
             colorCombo.BeginUpdate();
             colorCombo.Items.Clear();
             colorCombo.Items.AddRange(availableColors.Cast<object>().ToArray());
-            colorCombo.Text = keepColor;
+            colorCombo.SelectedItem = availableColors.Cast<object>().FirstOrDefault(item =>
+                string.Equals(item.ToString(), keepColor, StringComparison.OrdinalIgnoreCase)) ?? colorCombo.Items[0];
             colorCombo.EndUpdate();
         };
 
@@ -147,87 +158,92 @@ internal sealed class SpoolEditForm : Form
             Padding = new Padding(16, 8, 16, 10),
             Margin = new Padding(0, 4, 0, 4)
         };
-        var spoolHint = new Label
+        var spoolHeader = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 58,
-            Text = "SPOOLS — REMAINING GRAMS\n" +
-                   "Each row is one physical spool and is edited separately. " +
-                   "The open spool is always the spool with the lowest remaining grams.",
+            Height = 62,
+            BackColor = panelColor
+        };
+        var spoolTitle = new Label
+        {
+            Text = "SPOOLS  ·  REMAINING GRAMS",
+            Location = new Point(0, 2),
+            Size = new Size(480, 18),
+            ForeColor = Theme.Accent,
+            BackColor = panelColor,
+            Font = Theme.SmallSemiboldFont,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
+        };
+        var spoolHint = new Label
+        {
+            Text = "Each row is one physical spool and is edited separately. The open spool is the one with the lowest remaining grams.",
+            Location = new Point(0, 22),
+            Size = new Size(468, 36),
             ForeColor = mutedColor,
             BackColor = panelColor,
-            Font = new Font("Segoe UI", 8.5f),
-            TextAlign = ContentAlignment.MiddleLeft
+            Font = Theme.RowDetailFont,
+            TextAlign = ContentAlignment.TopLeft,
+            UseMnemonic = false
         };
+        spoolHeader.Controls.AddRange([spoolTitle, spoolHint]);
+
         spoolList.Dock = DockStyle.Fill;
-        spoolList.FlowDirection = FlowDirection.TopDown;
-        spoolList.WrapContents = false;
         spoolList.AutoScroll = true;
         spoolList.BackColor = panelColor;
         spoolList.Padding = new Padding(0, 2, 0, 2);
         spoolList.SizeChanged += (_, _) => ResizeSpoolRows();
+        spoolList.ClientSizeChanged += (_, _) => ResizeSpoolRows();
+        Theme.EnableDarkTheme(spoolList);
 
         emptyLabel.AutoSize = false;
         emptyLabel.Height = 34;
         emptyLabel.ForeColor = mutedColor;
         emptyLabel.BackColor = panelColor;
-        emptyLabel.Font = new Font("Segoe UI", 8.5f, FontStyle.Italic);
+        emptyLabel.Font = Theme.RowDetailFont;
         emptyLabel.Text = "No spools. Use + Add full spool to add one.";
         emptyLabel.TextAlign = ContentAlignment.MiddleLeft;
+        emptyLabel.UseMnemonic = false;
+        emptyLabel.Margin = Padding.Empty;
         spoolList.Controls.Add(emptyLabel);
 
         spoolPanel.Controls.Add(spoolList);
-        spoolPanel.Controls.Add(spoolHint);
+        spoolPanel.Controls.Add(spoolHeader);
 
         var buttons = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Height = 58,
+            Height = 56,
             FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(8),
+            Padding = new Padding(8, 10, 8, 10),
             BackColor = panelColor,
             Margin = Padding.Empty
         };
-        var save = new Button
+        buttons.Paint += (_, e) =>
         {
-            Text = "Save",
-            DialogResult = DialogResult.OK,
-            Size = new Size(100, 36),
-            BackColor = Theme.Accent,
-            ForeColor = ink,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9, FontStyle.Bold),
-            AccessibleName = "Save"
+            using var pen = new Pen(lineColor);
+            e.Graphics.DrawLine(pen, 0, 0, buttons.Width, 0);
         };
-        save.FlatAppearance.BorderSize = 0;
+        var save = Theme.MakePrimaryButton("Save");
+        save.AutoSize = false;
+        save.DialogResult = DialogResult.OK;
+        save.Size = new Size(100, 36);
+        save.Margin = new Padding(8, 0, 0, 0);
+        save.AccessibleName = "Save";
         MainForm.AddFocusCue(save);
-        MainForm.MakeRounded(save, 18);
-        var cancel = new Button
-        {
-            Text = "Cancel",
-            DialogResult = DialogResult.Cancel,
-            Size = new Size(90, 36),
-            BackColor = raised,
-            ForeColor = textColor,
-            FlatStyle = FlatStyle.Flat,
-            AccessibleName = "Cancel"
-        };
-        cancel.FlatAppearance.BorderColor = lineColor;
+        var cancel = Theme.MakeButton("Cancel", raised, textColor);
+        cancel.AutoSize = false;
+        cancel.DialogResult = DialogResult.Cancel;
+        cancel.Size = new Size(90, 36);
+        cancel.Margin = new Padding(8, 0, 0, 0);
+        cancel.AccessibleName = "Cancel";
         MainForm.AddFocusCue(cancel);
-        MainForm.MakeRounded(cancel, 18);
-        var addFullSpool = new Button
-        {
-            Text = "＋  Add full spool",
-            Size = new Size(150, 36),
-            BackColor = raised,
-            ForeColor = textColor,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9),
-            AccessibleName = "Add full spool"
-        };
-        addFullSpool.FlatAppearance.BorderColor = lineColor;
+        var addFullSpool = Theme.MakeButton("+  Add full spool", raised, textColor);
+        addFullSpool.AutoSize = false;
+        addFullSpool.Size = new Size(150, 36);
+        addFullSpool.Margin = Padding.Empty;
+        addFullSpool.AccessibleName = "Add full spool";
         MainForm.AddFocusCue(addFullSpool);
-        MainForm.MakeRounded(addFullSpool, 18);
         addFullSpool.Click += (_, _) => AddSpoolRow((int)weightInput.Value);
         buttons.Controls.Add(save);
         buttons.Controls.Add(cancel);
@@ -248,6 +264,10 @@ internal sealed class SpoolEditForm : Form
                 if (row.Grams.Value > weightInput.Value) row.Grams.Value = weightInput.Value;
             }
         };
+
+        // Static chrome above is authored at 96 DPI. Scale it once, then add the
+        // initial spool rows (each row is scaled as it is created).
+        DpiLayout.ScaleTree(this, uiScale);
 
         if (existing is null)
         {
@@ -272,15 +292,16 @@ internal sealed class SpoolEditForm : Form
     public decimal PricePerSpool => priceInput.Value;
     public List<int> SpoolRemainings => spoolRows.Select(row => (int)row.Grams.Value).ToList();
 
-    private void ConfigureCombo(ComboBox combo, IEnumerable<string> values, string selected)
+    private void ConfigureCombo(ComboBox combo, IEnumerable<string> values, string selected, string accessibleName)
     {
-        combo.DropDownStyle = ComboBoxStyle.DropDown;
+        var options = values.ToList();
+        if (!string.IsNullOrWhiteSpace(selected) && !options.Contains(selected, StringComparer.OrdinalIgnoreCase))
+            options.Add(selected);
         combo.Dock = DockStyle.Fill;
-        combo.FlatStyle = FlatStyle.Flat;
-        combo.BackColor = raised;
-        combo.ForeColor = textColor;
-        combo.Items.AddRange(values.Cast<object>().ToArray());
-        combo.Text = selected;
+        combo.Items.AddRange(options.Cast<object>().ToArray());
+        combo.SelectedItem = options.FirstOrDefault(option => string.Equals(option, selected, StringComparison.OrdinalIgnoreCase))
+            ?? (combo.Items.Count > 0 ? combo.Items[0] : null);
+        combo.AccessibleName = accessibleName;
     }
 
     private void ConfigureNumber(NumericUpDown control, int value, int min, int max)
@@ -293,6 +314,8 @@ internal sealed class SpoolEditForm : Form
         control.BackColor = raised;
         control.ForeColor = textColor;
         control.BorderStyle = BorderStyle.FixedSingle;
+        control.Font = Theme.BodyFont;
+        Theme.EnableDarkTheme(control);
     }
 
     private void ConfigureMoney(NumericUpDown control, decimal value, decimal min, decimal max)
@@ -307,6 +330,8 @@ internal sealed class SpoolEditForm : Form
         control.BackColor = raised;
         control.ForeColor = textColor;
         control.BorderStyle = BorderStyle.FixedSingle;
+        control.Font = Theme.BodyFont;
+        Theme.EnableDarkTheme(control);
     }
 
     private void AddField(TableLayoutPanel table, int row, string name, Control control, int height)
@@ -318,7 +343,9 @@ internal sealed class SpoolEditForm : Form
             Text = name,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            ForeColor = Theme.FieldLabel
+            ForeColor = mutedColor,
+            Font = Theme.SmallSemiboldFont,
+            UseMnemonic = false
         };
         table.Controls.Add(label, 0, row);
         control.AccessibleName = name;
@@ -329,22 +356,29 @@ internal sealed class SpoolEditForm : Form
     private void AddSpoolRow(int grams)
     {
         var panel = new Panel { Height = 42, BackColor = raised, Margin = new Padding(0, 0, 0, 6) };
+        panel.Paint += (_, e) =>
+        {
+            using var pen = new Pen(lineColor);
+            e.Graphics.DrawRectangle(pen, 0, 0, panel.Width - 1, panel.Height - 1);
+        };
         var label = new Label
         {
             AutoSize = false,
             ForeColor = textColor,
-            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            Font = Theme.RowTitleFont,
             TextAlign = ContentAlignment.MiddleLeft,
-            BackColor = raised
+            BackColor = raised,
+            UseMnemonic = false
         };
         var gramsLabel = new Label
         {
             AutoSize = false,
             Text = "Remaining (g)",
             ForeColor = mutedColor,
-            Font = new Font("Segoe UI", 8.5f),
+            Font = Theme.SmallFont,
             TextAlign = ContentAlignment.MiddleRight,
-            BackColor = raised
+            BackColor = raised,
+            UseMnemonic = false
         };
         var amount = new NumericUpDown
         {
@@ -355,25 +389,20 @@ internal sealed class SpoolEditForm : Form
             BackColor = panelColor,
             ForeColor = textColor,
             BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Segoe UI", 9),
+            Font = Theme.BodyFont,
             AccessibleName = "Remaining grams for spool " + (spoolRows.Count + 1)
         };
-        var remove = new Button
-        {
-            Text = "Remove",
-            Size = new Size(68, 28),
-            BackColor = Theme.Hover,
-            ForeColor = Theme.Danger,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 8),
-            AccessibleName = "Remove spool " + (spoolRows.Count + 1)
-        };
-        remove.FlatAppearance.BorderColor = lineColor;
+        Theme.EnableDarkTheme(amount);
+        var remove = Theme.MakeButton("Remove", raised, Theme.Danger);
+        remove.AutoSize = false;
+        remove.Size = new Size(68, 28);
+        remove.AccessibleName = "Remove spool " + (spoolRows.Count + 1);
         MainForm.AddFocusCue(remove);
         var row = new SpoolRow { Panel = panel, Label = label, GramsLabel = gramsLabel, Grams = amount, RemoveButton = remove };
         amount.ValueChanged += (_, _) => RelabelRows();
         remove.Click += (_, _) => RemoveSpoolRow(row);
         panel.Controls.AddRange([label, gramsLabel, amount, remove]);
+        DpiLayout.ScaleTree(panel, uiScale);
         spoolRows.Add(row);
         spoolList.Controls.Add(panel);
         RelabelRows();
@@ -401,6 +430,7 @@ internal sealed class SpoolEditForm : Form
         for (var i = 0; i < spoolRows.Count; i++)
         {
             spoolRows[i].Label.Text = i == openIndex ? $"Spool {i + 1}  ·  open" : $"Spool {i + 1}";
+            spoolRows[i].Label.ForeColor = i == openIndex ? Theme.Accent : textColor;
             spoolRows[i].Grams.AccessibleName = $"Remaining grams for spool {i + 1}";
             spoolRows[i].RemoveButton.AccessibleName = $"Remove spool {i + 1}";
         }
@@ -408,20 +438,42 @@ internal sealed class SpoolEditForm : Form
         ResizeSpoolRows();
     }
 
+    // Manual top-down layout so the rows always fit the panel width and the
+    // scrolling panel never adds a horizontal scrollbar.
     private void ResizeSpoolRows()
     {
-        var width = Math.Max(392, spoolList.ClientSize.Width - spoolList.Padding.Horizontal - 20);
-        emptyLabel.Width = width;
-        foreach (var row in spoolRows)
+        if (spoolList.Controls.Count == 0) return;
+        spoolList.SuspendLayout();
+        try
         {
-            row.Panel.Width = width;
-            row.RemoveButton.Location = new Point(Math.Max(0, row.Panel.Width - 74), 7);
-            row.Grams.Location = new Point(Math.Max(0, row.Panel.Width - 178), 7);
-            row.Grams.Width = 96;
-            row.GramsLabel.Location = new Point(Math.Max(0, row.Panel.Width - 288), 7);
-            row.GramsLabel.Size = new Size(102, 28);
-            row.Label.Location = new Point(10, 7);
-            row.Label.Size = new Size(Math.Max(80, row.Panel.Width - 308), 28);
+            var reserve = spoolList.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
+            var width = Math.Max(S(392), spoolList.ClientSize.Width - reserve - spoolList.Padding.Horizontal - S(8));
+            var y = spoolList.Padding.Top;
+            foreach (Control control in spoolList.Controls)
+            {
+                if (!control.Visible) continue;
+                var margin = control.Margin;
+                control.SetBounds(spoolList.Padding.Left + margin.Left, y + margin.Top, width - margin.Horizontal, control.Height);
+                y += margin.Top + control.Height + margin.Bottom;
+            }
+            spoolList.AutoScrollMinSize = new Size(0, y + spoolList.Padding.Bottom);
+
+            foreach (var row in spoolRows)
+            {
+                row.Panel.Width = width;
+                row.RemoveButton.Location = new Point(Math.Max(0, row.Panel.Width - S(74)), S(7));
+                row.Grams.Location = new Point(Math.Max(0, row.Panel.Width - S(178)), S(7));
+                row.Grams.Width = S(96);
+                row.GramsLabel.Location = new Point(Math.Max(0, row.Panel.Width - S(288)), S(7));
+                row.GramsLabel.Size = new Size(S(102), S(28));
+                row.Label.Location = new Point(S(10), S(7));
+                row.Label.Size = new Size(Math.Max(S(80), row.Panel.Width - S(308)), S(28));
+            }
         }
+        finally
+        {
+            spoolList.ResumeLayout(true);
+        }
+        spoolList.PerformLayout();
     }
 }

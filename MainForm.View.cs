@@ -9,6 +9,23 @@ namespace NiasWorkshop;
 
 public sealed partial class MainForm
 {
+    // Pixel metrics used by the responsive card rows. Stored on each card's
+    // Tag so ResizeListRows can reflow labels and progress tracks on resize.
+    private sealed class RowMetrics
+    {
+        public int Shift { get; }
+        public int Right { get; }
+
+        public RowMetrics(int shift, int right)
+        {
+            Shift = shift;
+            Right = right;
+        }
+    }
+
+    private int P(int value) => S(value);
+    private int RowMinWidth => S(560);
+
     private void RefreshViews()
     {
         dirtyPages.Add(filamentPage);
@@ -53,7 +70,7 @@ public sealed partial class MainForm
         return null;
     }
 
-    private void PopulateFilamentCards(FlowLayoutPanel cards)
+    private void PopulateFilamentCards(Panel cards)
     {
         var items = ViewLogic.FilterSpools(data.Spools, searchBox.Text, viewCombo.SelectedIndex, sortCombo.SelectedIndex);
         var rows = new List<Control> { SectionHeading("FILAMENT") };
@@ -68,7 +85,7 @@ public sealed partial class MainForm
         ReplaceListRows(cards, rows);
     }
 
-    private void PopulateNozzleCards(FlowLayoutPanel cards)
+    private void PopulateNozzleCards(Panel cards)
     {
         var items = ViewLogic.FilterNozzles(data.Nozzles, searchBox.Text, viewCombo.SelectedIndex, sortCombo.SelectedIndex);
         var rows = new List<Control> { SectionHeading("NOZZLES") };
@@ -217,53 +234,70 @@ public sealed partial class MainForm
         return details;
     }
 
+    // Shared card chrome: card surface, single-pixel stroke, accent left edge.
+    private void PaintCard(Panel card, Color accent)
+    {
+        card.Paint += (_, e) =>
+        {
+            using var pen = new Pen(Theme.Line);
+            e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+            using var bar = new SolidBrush(accent);
+            e.Graphics.FillRectangle(bar, 0, 0, Math.Max(1, P(3)), card.Height);
+        };
+    }
+
     private Control MakeHistoryRow(string category, string title, string details)
     {
+        var card = Theme.Raised;
         var row = new Panel
         {
-            Width = Math.Max(700, ClientSize.Width - 90),
-            Height = 68,
-            BackColor = ink,
-            Margin = new Padding(4, 0, 4, 0),
-            Tag = "history",
+            Width = Math.Max(RowMinWidth, ClientSize.Width - P(90)),
+            Height = P(64),
+            BackColor = card,
+            Margin = new Padding(0, 0, 0, P(8)),
+            Tag = new RowMetrics(0, P(134)),
             AccessibleName = title,
             AccessibleDescription = details
         };
-        row.Paint += (_, e) =>
-        {
-            using var pen = new Pen(line);
-            e.Graphics.DrawLine(pen, 0, row.Height - 1, row.Width, row.Height - 1);
-        };
+        PaintCard(row, Theme.Accent);
         var categoryLabel = new Label
         {
             Text = category,
-            Location = new Point(12, 5),
-            Size = new Size(100, 58),
+            Location = new Point(P(18), P(8)),
+            Size = new Size(P(90), P(48)),
             ForeColor = green,
-            Font = fontEyebrow,
-            TextAlign = ContentAlignment.MiddleLeft
+            BackColor = card,
+            Font = Theme.SmallSemiboldFont,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
         };
         var titleLabel = new Label
         {
             Text = title,
-            Location = new Point(122, 3),
-            Size = new Size(Math.Max(140, row.Width - 154), 26),
+            Tag = "rowTitle",
+            Location = new Point(P(116), P(8)),
+            Size = new Size(Math.Max(P(140), row.Width - P(134)), P(24)),
             ForeColor = text,
-            Font = fontRowTitle,
+            BackColor = card,
+            Font = Theme.RowTitleFont,
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true,
-            UseCompatibleTextRendering = true
+            UseCompatibleTextRendering = true,
+            UseMnemonic = false
         };
         var detailsLabel = new Label
         {
             Text = details,
-            Location = new Point(122, 29),
-            Size = new Size(Math.Max(140, row.Width - 154), 22),
+            Tag = "rowDetails",
+            Location = new Point(P(116), P(31)),
+            Size = new Size(Math.Max(P(140), row.Width - P(134)), P(21)),
             ForeColor = muted,
-            Font = fontRowDetail,
+            BackColor = card,
+            Font = Theme.RowDetailFont,
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true,
             UseCompatibleTextRendering = true,
+            UseMnemonic = false,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
         };
         row.Controls.AddRange([categoryLabel, titleLabel, detailsLabel]);
@@ -318,7 +352,7 @@ public sealed partial class MainForm
         return details;
     }
 
-    private static void ReplaceListRows(FlowLayoutPanel list, List<Control> rows)
+    private void ReplaceListRows(Panel list, List<Control> rows)
     {
         var scroll = list.AutoScrollPosition;
         list.SuspendLayout();
@@ -334,7 +368,7 @@ public sealed partial class MainForm
             }
             rows.Add(new Panel
             {
-                Height = 72,
+                Height = P(64),
                 Width = 1,
                 BackColor = Color.Transparent,
                 Margin = Padding.Empty,
@@ -353,42 +387,76 @@ public sealed partial class MainForm
     }
 
     private Label SectionHeading(string label) =>
-        new() { Text = label, ForeColor = muted, BackColor = ink, Font = fontSection, TextAlign = ContentAlignment.MiddleLeft, AutoSize = false, Size = new Size(Math.Max(700, overviewList.ClientSize.Width - 40), 34), Margin = new Padding(4, 8, 4, 2) };
+        new()
+        {
+            Text = label,
+            ForeColor = green,
+            BackColor = ink,
+            Font = Theme.SectionFont,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoSize = false,
+            Size = new Size(Math.Max(RowMinWidth, overviewList.ClientSize.Width - P(50)), P(32)),
+            Margin = new Padding(P(4), P(12), P(4), P(4)),
+            UseMnemonic = false
+        };
 
     private Control OverviewEmptyRow(string message) =>
-        new Label { Text = message, ForeColor = muted, BackColor = ink, Font = fontEmpty, TextAlign = ContentAlignment.MiddleLeft, AutoSize = false, Size = new Size(Math.Max(700, overviewList.ClientSize.Width - 40), 38), Margin = new Padding(8, 0, 4, 0) };
+        new Label
+        {
+            Text = message,
+            ForeColor = muted,
+            BackColor = ink,
+            Font = Theme.RowDetailFont,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoSize = false,
+            Size = new Size(Math.Max(RowMinWidth, overviewList.ClientSize.Width - P(50)), P(42)),
+            Margin = new Padding(P(4), P(2), P(4), P(6)),
+            UseMnemonic = false
+        };
 
     private Control MakeNoticeRow(string category, string message, Color accent, bool showBackupButton)
     {
+        var background = accent == Theme.Danger ? Theme.DangerBg : Theme.BannerBg;
         var row = new Panel
         {
-            Width = Math.Max(700, ClientSize.Width - 90),
-            Height = 62,
-            BackColor = panelRaised,
-            Margin = new Padding(4, 6, 4, 6),
+            Width = Math.Max(RowMinWidth, ClientSize.Width - P(90)),
+            Height = P(68),
+            BackColor = background,
+            Margin = new Padding(0, 0, 0, P(8)),
+            Tag = new RowMetrics(0, showBackupButton ? P(194) : P(36)),
             AccessibleName = category,
             AccessibleDescription = message
+        };
+        row.Paint += (_, e) =>
+        {
+            using var pen = new Pen(Theme.HighContrast ? accent : Color.FromArgb(150, accent));
+            e.Graphics.DrawRectangle(pen, 0, 0, row.Width - 1, row.Height - 1);
+            using var bar = new SolidBrush(accent);
+            e.Graphics.FillRectangle(bar, 0, 0, Math.Max(1, P(3)), row.Height);
         };
         var categoryLabel = new Label
         {
             Text = category,
-            Location = new Point(14, 8),
-            Size = new Size(150, 18),
+            Location = new Point(P(18), P(10)),
+            Size = new Size(P(240), P(18)),
             ForeColor = accent,
-            Font = fontEyebrow,
-            TextAlign = ContentAlignment.MiddleLeft
+            BackColor = background,
+            Font = Theme.SmallSemiboldFont,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
         };
         var messageLabel = new Label
         {
             Text = message,
-            Location = new Point(14, 27),
-            Size = new Size(Math.Max(200, row.Width - 210), 28),
-            ForeColor = text,
-            Font = fontRowDetail,
+            Tag = "rowDetails",
+            Location = new Point(P(18), P(32)),
+            Size = new Size(Math.Max(P(200), row.Width - P(194)), P(24)),
+            ForeColor = accent,
+            BackColor = background,
+            Font = Theme.RowDetailFont,
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true,
-            UseCompatibleTextRendering = true,
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            UseMnemonic = false
         };
         row.Controls.AddRange([categoryLabel, messageLabel]);
         if (showBackupButton)
@@ -396,17 +464,12 @@ public sealed partial class MainForm
             var export = new Button
             {
                 Text = "Export backup…",
-                Size = new Size(140, 30),
-                Location = new Point(row.Width - 154, 16),
-                BackColor = panel,
-                ForeColor = text,
-                FlatStyle = FlatStyle.Flat,
-                Font = fontRowButton,
-                Cursor = Cursors.Hand,
+                Size = new Size(P(140), P(32)),
+                Location = new Point(row.Width - P(158), P(18)),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 AccessibleName = "Export inventory backup"
             };
-            export.FlatAppearance.BorderColor = line;
+            StyleRowButton(export, Theme.Raised, Theme.Text);
             AddFocusCue(export);
             export.Click += (_, _) => ExportBackupFile();
             row.Controls.Add(export);
@@ -414,69 +477,86 @@ public sealed partial class MainForm
         return row;
     }
 
+    private static void StyleRowButton(Button button, Color background, Color foreground)
+    {
+        button.FlatStyle = FlatStyle.Flat;
+        button.BackColor = background;
+        button.ForeColor = foreground;
+        button.Font = Theme.SmallSemiboldFont;
+        button.Cursor = Cursors.Hand;
+        button.UseMnemonic = false;
+        button.UseVisualStyleBackColor = false;
+        button.FlatAppearance.BorderColor = Theme.Line;
+        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.MouseOverBackColor = Theme.Hover;
+        button.FlatAppearance.MouseDownBackColor = Theme.Pressed;
+    }
+
     private Control MakeOverviewRow(string category, string title, string details, int quantity, Action<int> changeQuantity, Action edit, Action delete, string rowKey, string? extraText = null, Action? extraAction = null, string? extraText2 = null, Action? extraAction2 = null, double? progressFraction = null)
     {
+        var card = Theme.Raised;
+        var lowStock = details.StartsWith("LOW STOCK", StringComparison.Ordinal);
+        var accent = quantity <= 0 ? Theme.Danger : lowStock ? Theme.ProgressMid : Theme.Accent;
         var row = new Panel
         {
-            Width = Math.Max(700, ClientSize.Width - 90),
-            Height = 68,
-            BackColor = ink,
-            Margin = new Padding(4, 0, 4, 0),
+            Width = Math.Max(RowMinWidth, ClientSize.Width - P(90)),
+            Height = P(74),
+            BackColor = card,
+            Margin = new Padding(0, 0, 0, P(8)),
             AccessibleName = title,
             AccessibleDescription = details
         };
-        var shift = (extraAction is null ? 0 : 92) + (extraAction2 is null ? 0 : 96);
-        row.Tag = shift;
-        row.Paint += (_, e) =>
-        {
-            using var pen = new Pen(line);
-            e.Graphics.DrawLine(pen, 0, row.Height - 1, row.Width, row.Height - 1);
-        };
+        var shift = (extraAction is null ? 0 : P(92)) + (extraAction2 is null ? 0 : P(96));
+        row.Tag = new RowMetrics(shift, P(390) + shift);
+        PaintCard(row, accent);
 
         var categoryLabel = new Label
         {
             Text = category,
-            Location = new Point(12, 5),
-            Size = new Size(100, 58),
-            ForeColor = green,
-            Font = fontEyebrow,
-            TextAlign = ContentAlignment.MiddleLeft
+            Location = new Point(P(18), P(8)),
+            Size = new Size(P(90), P(58)),
+            ForeColor = accent,
+            BackColor = card,
+            Font = Theme.SmallSemiboldFont,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
         };
         var titleLabel = new Label
         {
             Text = title,
-            Location = new Point(122, 3),
-            Size = new Size(Math.Max(140, row.Width - 390 - shift), 26),
+            Tag = "rowTitle",
+            Location = new Point(P(116), P(8)),
+            Size = new Size(Math.Max(P(140), row.Width - P(390) - shift), P(24)),
             ForeColor = text,
-            Font = fontRowTitle,
+            BackColor = card,
+            Font = Theme.RowTitleFont,
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true,
-            UseCompatibleTextRendering = true
+            UseCompatibleTextRendering = true,
+            UseMnemonic = false
         };
         var detailsLabel = new Label
         {
             Text = details,
-            Location = new Point(122, 29),
-            Size = new Size(Math.Max(140, row.Width - 390 - shift), 22),
+            Tag = "rowDetails",
+            Location = new Point(P(116), P(31)),
+            Size = new Size(Math.Max(P(140), row.Width - P(390) - shift), P(21)),
             ForeColor = muted,
-            Font = fontRowDetail,
+            BackColor = card,
+            Font = Theme.RowDetailFont,
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true,
             UseCompatibleTextRendering = true,
+            UseMnemonic = false,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
         };
-        var quantityCombo = new ComboBox
+        var quantityCombo = new Theme.DarkComboBox
         {
             Name = rowKey + "|qty",
-            Location = new Point(row.Width - 218 - shift, 19),
-            Size = new Size(64, 30),
+            Location = new Point(row.Width - P(218) - shift, 0),
+            Size = new Size(P(64), P(30)),
             Tag = rowKey,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = panelRaised,
-            ForeColor = text,
-            Font = fontRowQuantity,
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            IntegralHeight = true,
             AccessibleName = "Quantity for " + title
         };
         for (var value = 0; value <= 100; value++)
@@ -489,48 +569,41 @@ public sealed partial class MainForm
             if (!synchronizingQuantities && quantityCombo.SelectedItem is int selected && selected != quantity)
                 changeQuantity(selected);
         };
+        quantityCombo.Top = Math.Max(0, (row.Height - quantityCombo.PreferredHeight) / 2);
         var quantityLabel = new Label
         {
             Text = "Qty",
-            Location = new Point(row.Width - 264 - shift, 14),
-            Size = new Size(40, 40),
+            Location = new Point(row.Width - P(264) - shift, P(17)),
+            Size = new Size(P(40), P(40)),
             ForeColor = muted,
-            Font = fontRowDetail,
+            BackColor = card,
+            Font = Theme.RowDetailFont,
             TextAlign = ContentAlignment.MiddleCenter,
-            Anchor = AnchorStyles.Top | AnchorStyles.Right
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            UseMnemonic = false
         };
         var editButton = new Button
         {
             Name = rowKey + "|edit",
             Text = "Edit",
-            Size = new Size(54, 30),
-            Location = new Point(row.Width - 140, 19),
-            BackColor = panelRaised,
-            ForeColor = text,
-            FlatStyle = FlatStyle.Flat,
-            Font = fontRowButton,
-            Cursor = Cursors.Hand,
+            Size = new Size(P(54), P(30)),
+            Location = new Point(row.Width - P(140), P(22)),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             AccessibleName = "Edit " + title
         };
-        editButton.FlatAppearance.BorderColor = line;
+        StyleRowButton(editButton, card, text);
         AddFocusCue(editButton);
         editButton.Click += (_, _) => edit();
         var deleteButton = new Button
         {
             Name = rowKey + "|delete",
             Text = "Delete",
-            Size = new Size(64, 30),
-            Location = new Point(row.Width - 76, 19),
-            BackColor = panelRaised,
-            ForeColor = Theme.Danger,
-            FlatStyle = FlatStyle.Flat,
-            Font = fontRowButton,
-            Cursor = Cursors.Hand,
+            Size = new Size(P(64), P(30)),
+            Location = new Point(row.Width - P(76), P(22)),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             AccessibleName = "Delete " + title
         };
-        deleteButton.FlatAppearance.BorderColor = line;
+        StyleRowButton(deleteButton, card, Theme.Danger);
         AddFocusCue(deleteButton);
         deleteButton.Click += (_, _) => delete();
 
@@ -541,17 +614,12 @@ public sealed partial class MainForm
             {
                 Name = rowKey + "|extra",
                 Text = extraText ?? "",
-                Size = new Size(80, 30),
-                Location = new Point(row.Width - 232, 19),
-                BackColor = panelRaised,
-                ForeColor = text,
-                FlatStyle = FlatStyle.Flat,
-                Font = fontRowButton,
-                Cursor = Cursors.Hand,
+                Size = new Size(P(80), P(30)),
+                Location = new Point(row.Width - P(232), P(22)),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 AccessibleName = (extraText ?? "Action") + " " + title
             };
-            extraButton.FlatAppearance.BorderColor = line;
+            StyleRowButton(extraButton, card, text);
             AddFocusCue(extraButton);
             extraButton.Click += (_, _) => extraAction();
         }
@@ -562,17 +630,12 @@ public sealed partial class MainForm
             {
                 Name = rowKey + "|extra2",
                 Text = extraText2 ?? "",
-                Size = new Size(92, 30),
-                Location = new Point(row.Width - 330, 19),
-                BackColor = panelRaised,
-                ForeColor = text,
-                FlatStyle = FlatStyle.Flat,
-                Font = fontRowButton,
-                Cursor = Cursors.Hand,
+                Size = new Size(P(92), P(30)),
+                Location = new Point(row.Width - P(330), P(22)),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 AccessibleName = (extraText2 ?? "Action") + " " + title
             };
-            extraButton2.FlatAppearance.BorderColor = line;
+            StyleRowButton(extraButton2, card, text);
             AddFocusCue(extraButton2);
             extraButton2.Click += (_, _) => extraAction2();
         }
@@ -582,9 +645,9 @@ public sealed partial class MainForm
         {
             progressBar = new Panel
             {
-                Location = new Point(122, 54),
-                Size = new Size(Math.Min(220, Math.Max(80, row.Width - 390 - shift)), 5),
-                BackColor = panelRaised,
+                Location = new Point(P(116), P(58)),
+                Size = new Size(Math.Min(P(220), Math.Max(P(80), row.Width - P(390) - shift)), P(4)),
+                BackColor = Theme.Track,
                 Tag = "progress"
             };
             progressBar.Paint += (_, e) =>
@@ -600,9 +663,11 @@ public sealed partial class MainForm
             };
         }
 
-        row.Controls.AddRange([categoryLabel, titleLabel, detailsLabel, quantityLabel, quantityCombo, editButton, deleteButton]);
-        if (extraButton is not null) row.Controls.Add(extraButton);
+        // Add in visual left-to-right order so Tab moves through the row logically.
+        row.Controls.AddRange([categoryLabel, titleLabel, detailsLabel, quantityLabel, quantityCombo]);
         if (extraButton2 is not null) row.Controls.Add(extraButton2);
+        if (extraButton is not null) row.Controls.Add(extraButton);
+        row.Controls.AddRange([editButton, deleteButton]);
         if (progressBar is not null) row.Controls.Add(progressBar);
 
         void EditOnDoubleClick(Control control) => control.DoubleClick += (_, _) => edit();
@@ -614,34 +679,46 @@ public sealed partial class MainForm
         return row;
     }
 
-    private static void ResizeListRows(FlowLayoutPanel list)
+    // The card lists are plain scrolling panels laid out manually. A manual
+    // top-down pass guarantees rows always fit the viewport width, so a
+    // vertical scrollbar never brings a horizontal one along with it.
+    private void ResizeListRows(Panel list)
     {
-        var width = Math.Max(700, list.ClientSize.Width - list.Padding.Horizontal - 8);
-        foreach (Control control in list.Controls)
+        if (list.Controls.Count == 0) return;
+        list.SuspendLayout();
+        try
         {
-            control.Width = width;
-            if (control is Panel row)
+            // Reserve the vertical scrollbar width while it is still hidden so
+            // rows fit the instant it appears; once visible ClientSize already
+            // excludes it.
+            var reserve = list.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
+            var width = Math.Max(RowMinWidth, list.ClientSize.Width - reserve - list.Padding.Horizontal - P(8));
+            var y = list.Padding.Top;
+            foreach (Control control in list.Controls)
             {
-                if (row.Tag is int value)
+                var margin = control.Margin;
+                control.SetBounds(list.Padding.Left + margin.Left, y + margin.Top, width, control.Height);
+                if (control is Panel row && row.Tag is RowMetrics metrics)
                 {
                     foreach (Control child in row.Controls)
                     {
-                        if (child is Label label && (label.Location.Y == 3 || label.Location.Y == 29))
-                            label.Width = Math.Max(140, row.Width - 390 - value);
+                        if (child is Label label && (Equals(label.Tag, "rowTitle") || Equals(label.Tag, "rowDetails")))
+                            label.Width = Math.Max(P(140), row.Width - metrics.Right);
                         else if (child is Panel bar && Equals(bar.Tag, "progress"))
-                            bar.Width = Math.Min(220, Math.Max(80, row.Width - 390 - value));
+                            bar.Width = Math.Min(P(220), Math.Max(P(80), row.Width - metrics.Right));
                     }
                 }
-                else
-                {
-                    foreach (Control child in row.Controls)
-                    {
-                        if (child is Label label && (label.Location.Y == 3 || label.Location.Y == 29))
-                            label.Width = Math.Max(140, row.Width - 154);
-                    }
-                }
+                y += margin.Top + control.Height + margin.Bottom;
             }
+            list.AutoScrollMinSize = new Size(0, y + list.Padding.Bottom);
         }
+        finally
+        {
+            list.ResumeLayout(true);
+        }
+        // An extra layout pass makes the panel drop a horizontal scrollbar that
+        // WinForms may have latched on while the rows were still being built.
+        list.PerformLayout();
     }
 
     private void SyncQuantityDropdowns(string rowKey, int quantity)

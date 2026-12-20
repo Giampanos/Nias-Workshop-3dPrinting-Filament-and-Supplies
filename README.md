@@ -1,7 +1,7 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
-[![Latest release](https://img.shields.io/badge/release-v1.3.9-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.4.0-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 [![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/actions)
@@ -11,14 +11,14 @@ nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
 alerts, usage history and run-out forecasts, and produces plain-text, CSV and
 printable lists — all from one single-file executable.
 
-Version **1.3.9**. No installer, no telemetry and no sidecar data files:
+Version **1.4.0**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source) branch.
 
 ## Screenshots
 
-![Filament inventory page showing five filament entries with low-stock markers, remaining percentages, run-out forecasts, and Use, Finish, Edit and Delete controls](screenshots/filament-inventory.png)
+![Filament inventory page in a dark sidebar-and-workspace layout showing five filament entries with low-stock markers, remaining percentages, run-out forecasts, and Use, Finish, Edit and Delete controls](screenshots/filament-inventory.png)
 
 *Filament: per-spool remaining grams, low-stock warnings, run-out forecasts and quick actions.*
 
@@ -36,6 +36,11 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 ## Highlights
 
+- **Dark sidebar workspace** in the style of the companion Nias Workshop
+  Crash Diagnostic Tool: a fixed navigation sidebar, page header with the
+  primary action, filter row, flat surface cards with mint accents, and dark
+  dialogs, combo boxes and scrollbars (system colours are kept in
+  high-contrast mode).
 - **Filament inventory** with brand/type/color/diameter suggestions, quantity,
   price per spool, spool weight and notes.
 - **Per-spool tracking** for every filament entry: each physical spool has its
@@ -78,7 +83,8 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 - **Branding:** the blue filament-spool logo is used everywhere — the `.exe`
   file’s Explorer icon, the running app’s window, taskbar and title-bar
   icons — with a transparent background so it blends with the Windows
-  surface. The Windows title bar is black (system colours are kept in
+  surface, and the About dialog shows the same brand mark. The window title
+  bar follows the app’s dark surface colour (system colours are kept in
   high-contrast mode).
 - **Crash reporting:** a themed dialog with **Copy details** and a rolling log
   in `%LOCALAPPDATA%\NiasWorkshop\error.log`.
@@ -430,7 +436,7 @@ to the `source` branch, pull requests and manual dispatches:
    workflow artifacts.
 
 Tag-based releases use `.github/workflows/release.yml`: pushing a tag such as
-`v1.3.9` verifies the tag matches the version in `Program.cs`, runs the tests,
+`v1.4.0` verifies the tag matches the version in `Program.cs`, runs the tests,
 builds the EXE, optionally signs it when repository secrets
 `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are configured, and
 creates a GitHub Release with the built
@@ -452,7 +458,7 @@ ImportService.cs        Quoted CSV parsing and import template
 ExportService.cs        Text/CSV inventory, shopping-list and history export formatting
 LabelService.cs         Printable per-spool label text
 ViewLogic.cs            UI-free per-tab filtering, sorting and empty-state text
-Theme.cs                Dark palette, high-contrast system colours and DPI scale helper
+Theme.cs                Dark palette, cached fonts, themed controls (combo boxes, buttons) and DPI scaling helpers
 StorageChecks.cs        NTFS/network/cloud storage-location warnings
 Diagnostics.cs          Crash dialog and rolling error log
 PrintService.cs         Print preview, page splitting/footer and printing helper
@@ -462,7 +468,7 @@ UpdateInstaller.cs      Update download, validation and in-place EXE update pres
 Program.cs              Entry point, update-apply helper, single-instance mutex, version metadata and app info
 MainForm.cs             WinForms shell, navigation, DPI and startup
 MainForm.Update.cs      Startup update prompt and download/restart flow
-WindowAppearance.cs     Embedded multi-resolution app icon and black Windows title bar
+WindowAppearance.cs     Embedded multi-resolution app icon and dark themed Windows title bar
 MainForm.View.cs        Tab views, search/filter state and list rows
 MainForm.InventoryActions.cs   Inventory/shopping actions and undo hooks
 MainForm.DialogActions.cs      Backup, import/export, settings and About dialogs
@@ -475,6 +481,7 @@ app.manifest            Per-Monitor V2 DPI and Windows compatibility manifest
 build.ps1               Roslyn build script (outputs dist\Nias Workshop 3dPrinting Filament and Supplies.exe and .sha256)
 assets\filament.ico     Multi-resolution blue filament-spool app icon, transparent background (EXE, window, taskbar and title bar)
 assets\filament-icon.png 512px transparent-background source preview of the app icon
+assets\brand-mark.png  256px brand mark embedded in the EXE and shown in the About dialog
 screenshots\            README screenshots
 tests\run-tests.ps1     Runs the 47-test unit harness
 tests\                  Test harness, PowerShell test runner and EXE smoke test

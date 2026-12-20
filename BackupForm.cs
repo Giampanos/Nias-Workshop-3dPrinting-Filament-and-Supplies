@@ -12,44 +12,99 @@ internal sealed class BackupForm : Form
 
     public BackupForm(List<EmbeddedStore.BackupItem> backups)
     {
+        var uiScale = DpiLayout.SystemScale();
+        int S(int value) => Math.Max(1, (int)Math.Round(value * uiScale));
+
         Text = "Inventory backups";
-        Width = 590;
-        Height = 400;
-        MinimumSize = new Size(520, 320);
+        ClientSize = new Size(620, 440);
+        MinimumSize = new Size(540, 340);
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = false;
         MaximizeBox = false;
+        AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = Theme.Ink;
         ForeColor = Theme.Text;
-        Font = new Font("Segoe UI", 9);
+        Font = Theme.BodyFont;
         WindowAppearance.Attach(this);
 
         var heading = new Label
         {
             Text = "Choose a backup to restore. The current inventory is backed up first.",
             Dock = DockStyle.Top,
-            Height = 48,
+            Height = 46,
             TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(16, 0, 16, 0),
-            ForeColor = Theme.Muted,
-            BackColor = Theme.Panel
+            Padding = new Padding(16, 10, 16, 0),
+            ForeColor = Theme.Accent,
+            BackColor = Theme.Ink,
+            Font = Theme.SmallSemiboldFont,
+            UseMnemonic = false
         };
+
         list.Dock = DockStyle.Fill;
         list.View = View.Details;
         list.FullRowSelect = true;
         list.HideSelection = false;
         list.MultiSelect = false;
         list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
-        list.BackColor = Theme.Raised;
+        list.OwnerDraw = true;
+        list.BackColor = Theme.Panel;
         list.ForeColor = Theme.Text;
+        list.Font = Theme.BodyFont;
         list.BorderStyle = BorderStyle.FixedSingle;
         list.AccessibleName = "Available inventory backups";
-        list.Columns.Add("Saved", 190);
-        list.Columns.Add("Filament", 80, HorizontalAlignment.Right);
-        list.Columns.Add("Nozzles", 80, HorizontalAlignment.Right);
-        list.Columns.Add("Shopping", 80, HorizontalAlignment.Right);
-        list.Columns.Add("Generation", 80, HorizontalAlignment.Right);
+        Theme.EnableDarkTheme(list);
+        list.Resize += (_, _) => FitColumns();
+        list.ClientSizeChanged += (_, _) => FitColumns();
+        list.DrawColumnHeader += (_, e) =>
+        {
+            var pad = ScaleFor(e.Graphics, 9);
+            using (var background = new SolidBrush(Theme.Raised))
+                e.Graphics.FillRectangle(background, e.Bounds);
+            using (var pen = new Pen(Theme.Line))
+                e.Graphics.DrawLine(pen, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
+            var bounds = PaddingBounds(e.Bounds, pad, 0);
+            var align = e.ColumnIndex >= 0 && e.ColumnIndex < list.Columns.Count
+                ? list.Columns[e.ColumnIndex].TextAlign
+                : HorizontalAlignment.Left;
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
+                        TextFormatFlags.NoPrefix |
+                        (align == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left);
+            TextRenderer.DrawText(e.Graphics, e.Header?.Text ?? "", Theme.SmallSemiboldFont, bounds, Theme.Muted, flags);
+        };
+        list.DrawItem += (_, e) =>
+        {
+            if (e.Item is null) return;
+            bool selected = e.Item.Selected;
+            using (var background = new SolidBrush(selected ? Theme.SelectedBg : Theme.Panel))
+                e.Graphics.FillRectangle(background, e.Bounds);
+            PaintRowLine(e.Graphics, e.Bounds);
+            var bounds = PaddingBounds(e.Bounds, ScaleFor(e.Graphics, 9), 0);
+            TextRenderer.DrawText(e.Graphics, e.Item.Text, list.Font, bounds,
+                selected ? Theme.Accent : Theme.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
+                TextFormatFlags.NoPrefix | TextFormatFlags.Left);
+        };
+        list.DrawSubItem += (_, e) =>
+        {
+            if (e.Item is null) return;
+            bool selected = e.Item.Selected;
+            using (var background = new SolidBrush(selected ? Theme.SelectedBg : Theme.Panel))
+                e.Graphics.FillRectangle(background, e.Bounds);
+            PaintRowLine(e.Graphics, e.Bounds);
+            var bounds = PaddingBounds(e.Bounds, ScaleFor(e.Graphics, 9), 0);
+            var align = e.Header?.TextAlign ?? HorizontalAlignment.Left;
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
+                        TextFormatFlags.NoPrefix |
+                        (align == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left);
+            TextRenderer.DrawText(e.Graphics, e.SubItem?.Text ?? "", list.Font, bounds,
+                selected ? (e.ColumnIndex == 0 ? Theme.Accent : Theme.Text) : Theme.SoftText, flags);
+        };
+        list.Columns.Add("Saved", S(210));
+        list.Columns.Add("Filament", S(78), HorizontalAlignment.Right);
+        list.Columns.Add("Nozzles", S(78), HorizontalAlignment.Right);
+        list.Columns.Add("Shopping", S(88), HorizontalAlignment.Right);
+        list.Columns.Add("Generation", S(88), HorizontalAlignment.Right);
         foreach (var backup in backups)
         {
             var savedText = backup.SavedAtUtc.HasValue
@@ -65,48 +120,87 @@ internal sealed class BackupForm : Form
         if (list.Items.Count > 0) list.Items[0].Selected = true;
         list.DoubleClick += (_, _) => AcceptSelection();
 
+        var body = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Theme.Ink,
+            Padding = new Padding(16, 2, 16, 8)
+        };
+        body.Controls.Add(list);
+
         var buttons = new FlowLayoutPanel
         {
             Dock = DockStyle.Bottom,
-            Height = 58,
+            Height = 56,
             FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(8),
+            Padding = new Padding(12, 12, 12, 10),
             BackColor = Theme.Panel
         };
-        var restore = new Button
+        buttons.Paint += (_, e) =>
         {
-            Text = "Restore selected",
-            Size = new Size(130, 36),
-            BackColor = Theme.Accent,
-            ForeColor = Theme.Ink,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9, FontStyle.Bold),
-            AccessibleName = "Restore selected backup"
+            using var pen = new Pen(Theme.Line);
+            e.Graphics.DrawLine(pen, 0, 0, buttons.Width, 0);
         };
-        restore.FlatAppearance.BorderSize = 0;
+        var restore = Theme.MakePrimaryButton("Restore selected");
+        restore.AutoSize = false;
+        restore.Size = new Size(140, 34);
+        restore.Margin = new Padding(8, 0, 0, 0);
+        restore.AccessibleName = "Restore selected backup";
         MainForm.AddFocusCue(restore);
-        MainForm.MakeRounded(restore, 18);
         restore.Click += (_, _) => AcceptSelection();
-        var cancel = new Button
-        {
-            Text = "Cancel",
-            DialogResult = DialogResult.Cancel,
-            Size = new Size(90, 36),
-            BackColor = Theme.Raised,
-            ForeColor = Theme.Text,
-            FlatStyle = FlatStyle.Flat,
-            AccessibleName = "Cancel"
-        };
-        cancel.FlatAppearance.BorderColor = Theme.Line;
+        var cancel = Theme.MakeButton("Cancel", Theme.Raised, Theme.Text);
+        cancel.AutoSize = false;
+        cancel.DialogResult = DialogResult.Cancel;
+        cancel.Size = new Size(90, 34);
+        cancel.Margin = Padding.Empty;
+        cancel.AccessibleName = "Cancel";
         MainForm.AddFocusCue(cancel);
-        MainForm.MakeRounded(cancel, 18);
         buttons.Controls.Add(restore);
         buttons.Controls.Add(cancel);
-        Controls.Add(list);
+        Controls.Add(body);
         Controls.Add(heading);
         Controls.Add(buttons);
         AcceptButton = restore;
         CancelButton = cancel;
+
+        DpiLayout.ScaleTree(this, uiScale);
+    }
+
+    // Keep the last column stretched across the remaining client width so the
+    // dark owner-drawn header covers the whole list (no light strip at right).
+    private void FitColumns()
+    {
+        if (list.Columns.Count < 5) return;
+        var scale = DpiLayout.SystemScale();
+        int Px(int value) => Math.Max(1, (int)Math.Round(value * scale));
+        var widths = new[] { 210, 78, 78, 88 };
+        var fixedWidth = 0;
+        for (var i = 0; i < widths.Length; i++)
+        {
+            var width = Px(widths[i]);
+            fixedWidth += width;
+            if (list.Columns[i].Width != width) list.Columns[i].Width = width;
+        }
+        var available = Math.Max(0, list.ClientSize.Width - 2);
+        var last = Math.Max(Px(88), available - fixedWidth);
+        if (list.Columns[4].Width != last) list.Columns[4].Width = last;
+    }
+
+    private static int ScaleFor(Graphics graphics, int value) =>
+        Math.Max(1, (int)Math.Round(value * Math.Max(1f, graphics.DpiX / 96f)));
+
+    private static Rectangle PaddingBounds(Rectangle bounds, int horizontal, int vertical)
+    {
+        var result = Rectangle.Inflate(bounds, -horizontal, -vertical);
+        if (result.Width < 1) result.Width = 1;
+        if (result.Height < 1) result.Height = 1;
+        return result;
+    }
+
+    private static void PaintRowLine(Graphics graphics, Rectangle bounds)
+    {
+        using var pen = new Pen(Theme.Line);
+        graphics.DrawLine(pen, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
     }
 
     private void AcceptSelection()

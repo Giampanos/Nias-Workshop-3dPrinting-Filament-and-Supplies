@@ -9,9 +9,41 @@ namespace NiasWorkshop;
 // Small modal progress window used while a release is downloaded and verified.
 internal sealed class UpdateProgressDialog : Form
 {
+    private sealed class AccentProgressBar : Control
+    {
+        private int value;
+
+        public AccentProgressBar()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            TabStop = false;
+        }
+
+        public int Value
+        {
+            get => value;
+            set
+            {
+                var clamped = Math.Max(0, Math.Min(100, value));
+                if (this.value == clamped) return;
+                this.value = clamped;
+                Invalidate();
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Theme.Track);
+            if (value <= 0) return;
+            var width = Math.Max(1, (int)Math.Round(Width * (value / 100.0)));
+            using var brush = new SolidBrush(Theme.Accent);
+            e.Graphics.FillRectangle(brush, 0, 0, width, Height);
+        }
+    }
+
     private readonly UpdateCheckResult update;
     private readonly string latestVersion;
-    private readonly ProgressBar progressBar;
+    private readonly AccentProgressBar progressBar;
     private readonly Label statusLabel;
     private readonly Button closeButton;
     private bool finished;
@@ -25,9 +57,10 @@ internal sealed class UpdateProgressDialog : Form
         this.update = update ?? throw new ArgumentNullException(nameof(update));
         latestVersion = UpdateChecker.NormalizeVersion(update.LatestVersion);
         Text = "Updating Nias Workshop";
-        BackColor = Theme.Panel;
+        BackColor = Theme.Ink;
         ForeColor = Theme.Text;
-        Font = new Font("Segoe UI", 9F);
+        Font = Theme.BodyFont;
+        AutoScaleMode = AutoScaleMode.Dpi;
         WindowAppearance.Attach(this);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
@@ -43,10 +76,10 @@ internal sealed class UpdateProgressDialog : Form
             Text = "Downloading version " + latestVersion,
             AutoSize = false,
             ForeColor = Theme.Text,
-            BackColor = Theme.Panel,
-            Font = new Font("Segoe UI Semibold", 12F),
+            BackColor = Theme.Ink,
+            Font = Theme.DialogTitleFont,
             UseMnemonic = false,
-            Bounds = new Rectangle(22, 20, 456, 28)
+            Bounds = new Rectangle(22, 20, 456, 34)
         };
         Controls.Add(title);
 
@@ -55,36 +88,26 @@ internal sealed class UpdateProgressDialog : Form
             Text = "Connecting to GitHub...",
             AutoSize = false,
             ForeColor = Theme.Muted,
-            BackColor = Theme.Panel,
-            Font = new Font("Segoe UI", 9F),
+            BackColor = Theme.Ink,
+            Font = Theme.RowDetailFont,
             UseMnemonic = false,
-            Bounds = new Rectangle(22, 54, 456, 42)
+            Bounds = new Rectangle(22, 62, 456, 38)
         };
         Controls.Add(statusLabel);
 
-        progressBar = new ProgressBar
+        progressBar = new AccentProgressBar
         {
-            Minimum = 0,
-            Maximum = 100,
-            Value = 0,
-            Style = ProgressBarStyle.Continuous,
-            Bounds = new Rectangle(22, 106, 456, 18)
+            Bounds = new Rectangle(22, 112, 456, 6),
+            AccessibleName = "Download progress"
         };
         Controls.Add(progressBar);
 
-        closeButton = new Button
-        {
-            Text = "Close",
-            Bounds = new Rectangle(398, 144, 80, 32),
-            BackColor = Theme.Raised,
-            ForeColor = Theme.Text,
-            FlatStyle = FlatStyle.Flat,
-            Visible = false,
-            AccessibleName = "Close update dialog"
-        };
-        closeButton.FlatAppearance.BorderColor = Theme.Line;
+        closeButton = Theme.MakeButton("Close", Theme.Raised, Theme.Text);
+        closeButton.AutoSize = false;
+        closeButton.Bounds = new Rectangle(398, 146, 80, 32);
+        closeButton.Visible = false;
+        closeButton.AccessibleName = "Close update dialog";
         MainForm.AddFocusCue(closeButton);
-        MainForm.MakeRounded(closeButton, 10);
         closeButton.Click += (_, _) => Close();
         Controls.Add(closeButton);
 
@@ -92,6 +115,8 @@ internal sealed class UpdateProgressDialog : Form
         {
             if (!finished) e.Cancel = true;
         };
+
+        DpiLayout.ScaleTree(this, DpiLayout.SystemScale());
     }
 
     protected override void OnShown(EventArgs e)

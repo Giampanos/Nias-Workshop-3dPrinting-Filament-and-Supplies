@@ -71,6 +71,7 @@
     <None Include="app.manifest" />
     <None Include="RESEARCH.md" />
     <EmbeddedResource Include="assets\filament.ico" />
+    <EmbeddedResource Include="assets\brand-mark.png" />
     <None Include="assets\filament-icon.png" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

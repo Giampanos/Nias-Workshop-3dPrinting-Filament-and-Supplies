@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace NiasWorkshop;
@@ -17,11 +18,17 @@ public sealed partial class MainForm : Form
     private readonly List<UndoEntry> undoStack = new();
     private readonly HashSet<TabPage> dirtyPages = new();
     private readonly TextBox searchBox = new();
-    private readonly ComboBox sortCombo = new();
-    private readonly ComboBox viewCombo = new();
+    private readonly ComboBox sortCombo = new Theme.DarkComboBox();
+    private readonly ComboBox viewCombo = new Theme.DarkComboBox();
     private readonly Label viewLabel = new();
     private readonly FlowLayoutPanel filterBar = new();
-    private readonly Panel topArea = new();
+    private readonly Panel filterHost = new();
+    private readonly Label footerMeta = new();
+    private Button? primaryButton;
+    private Action? primaryAction;
+    private Label? pageTitleLabel;
+    private Label? pageSubtitleLabel;
+    private RowStyle? filterRowStyle;
     private readonly System.Windows.Forms.Timer searchTimer = new() { Interval = 180 };
     private readonly System.Windows.Forms.Timer placementTimer = new() { Interval = 700 };
     private readonly Panel contentHost = new();
@@ -30,11 +37,11 @@ public sealed partial class MainForm : Form
     private readonly TabPage nozzlePage = new("Nozzles");
     private readonly TabPage shoppingPage = new("Shopping list");
     private readonly TabPage historyPage = new("History");
-    private readonly FlowLayoutPanel filamentCards = new();
-    private readonly FlowLayoutPanel nozzleCards = new();
-    private readonly FlowLayoutPanel overviewList = new();
-    private readonly FlowLayoutPanel shoppingCards = new();
-    private readonly FlowLayoutPanel historyCards = new();
+    private readonly Panel filamentCards = new();
+    private readonly Panel nozzleCards = new();
+    private readonly Panel overviewList = new();
+    private readonly Panel shoppingCards = new();
+    private readonly Panel historyCards = new();
     private readonly Label status = new();
     private bool synchronizingQuantities;
     private bool applyingViewState;
@@ -56,15 +63,6 @@ public sealed partial class MainForm : Form
     private Color text => Theme.Text;
     private Color muted => Theme.Muted;
     private Color green => Theme.Accent;
-    private readonly Font fontEyebrow = new("Segoe UI", 7.5f, FontStyle.Bold);
-    private readonly Font fontRowTitle = new("Segoe UI", 9, FontStyle.Bold);
-    private readonly Font fontRowDetail = new("Segoe UI", 8.5f);
-    private readonly Font fontRowQuantity = new("Segoe UI", 9);
-    private readonly Font fontRowButton = new("Segoe UI", 8);
-    private readonly Font fontSection = new("Segoe UI", 9, FontStyle.Bold);
-    private readonly Font fontEmpty = new("Segoe UI", 9);
-    private readonly Font fontTabActive = new("Segoe UI", 9, FontStyle.Bold);
-    private readonly Font fontTabInactive = new("Segoe UI", 9, FontStyle.Regular);
 
     private sealed class UndoEntry
     {
@@ -96,7 +94,7 @@ public sealed partial class MainForm : Form
         settings = SettingsStore.LoadLowStock();
         Text = "Nias Workshop 3D Printing Filament & Supplies";
         WindowAppearance.Attach(this);
-        MinimumSize = new Size(900, 600);
+        MinimumSize = new Size(S(900), S(600));
         var savedPlacement = WindowPlacementStore.Load();
         if (savedPlacement is not null)
         {
@@ -110,7 +108,7 @@ public sealed partial class MainForm : Form
             Size = ComputeStartupSize(Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 2240, 1480));
         }
         BackColor = ink;
-        Font = new Font("Segoe UI", 9.5f);
+        Font = Theme.BodyFont;
         ForeColor = text;
         DoubleBuffered = true;
         BuildUi();
@@ -334,112 +332,362 @@ public sealed partial class MainForm : Form
 
     private void BuildUi()
     {
-        var header = new Panel { Dock = DockStyle.Top, Height = 92, BackColor = panel, Padding = new Padding(24, 12, 20, 10) };
-        var mark = new Label { Text = "N", ForeColor = ink, BackColor = green, Font = new Font("Segoe UI", 16, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Size = new Size(42, 42), Location = new Point(22, 25) };
-        MakeRounded(mark, 12);
-        var title = new Label { Text = "Nias Workshop", ForeColor = text, Font = new Font("Segoe UI Semibold", 17, FontStyle.Bold), AutoSize = true, Location = new Point(76, 14) };
-        var sub = new Label { Text = "3D PRINTING FILAMENT & SUPPLIES", ForeColor = muted, Font = new Font("Segoe UI", 8, FontStyle.Bold), AutoSize = true, Location = new Point(78, 62) };
-        header.Controls.AddRange([mark, title, sub]);
+        Theme.EnableDarkTheme(this);
 
-        contentHost.Dock = DockStyle.Fill;
-        contentHost.BackColor = ink;
-        mainTabs.Dock = DockStyle.Fill;
-        mainTabs.Appearance = TabAppearance.FlatButtons;
-        mainTabs.SizeMode = TabSizeMode.Fixed;
-        mainTabs.ItemSize = new Size(0, 1);
-        mainTabs.Padding = Point.Empty;
-        foreach (var page in new[] { filamentPage, nozzlePage, overviewPage, shoppingPage, historyPage })
+        // ── Left sidebar (Surface) ────────────────────────────────────────
+        var sidebar = new Panel { Dock = DockStyle.Fill, BackColor = panel };
+        sidebar.Paint += (_, e) =>
         {
-            page.BackColor = ink;
-            page.ForeColor = text;
-            mainTabs.TabPages.Add(page);
-        }
-        mainTabs.SelectedIndex = 0;
-        contentHost.Controls.Add(mainTabs);
-        var navigation = new Panel { Dock = DockStyle.Top, Height = 50, BackColor = ink, Padding = new Padding(12, 4, 12, 4) };
-        var primaryNavigation = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 660, BackColor = ink, WrapContents = false };
-        var filamentTabButton = MakeTabButton("Filament", filamentPage);
-        var nozzleTabButton = MakeTabButton("Nozzles", nozzlePage);
-        var overviewTabButton = MakeTabButton("Overview", overviewPage);
-        var historyTabButton = MakeTabButton("History", historyPage);
-        primaryNavigation.Controls.AddRange([filamentTabButton, nozzleTabButton, overviewTabButton, historyTabButton]);
-        undoButton = MakeSecondaryButton("Undo", (_, _) => UndoLastAction());
-        undoButton.AutoSize = false;
-        undoButton.Size = new Size(86, 40);
-        undoButton.Margin = new Padding(12, 0, 5, 0);
-        undoButton.Enabled = false;
-        primaryNavigation.Controls.Add(undoButton);
-        var shoppingTabButton = MakeTabButton("Shopping list", shoppingPage);
-        shoppingTabButton.Dock = DockStyle.Right;
-        navigation.Controls.Add(primaryNavigation);
-        navigation.Controls.Add(shoppingTabButton);
+            using var pen = new Pen(line);
+            e.Graphics.DrawLine(pen, sidebar.Width - 1, 0, sidebar.Width - 1, sidebar.Height);
+        };
+        var sidebarLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, BackColor = panel, ColumnCount = 1, RowCount = 3,
+            Margin = Padding.Empty, Padding = Padding.Empty
+        };
+        sidebarLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        sidebarLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 196));
+        sidebarLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        sidebarLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 118));
+        sidebar.Controls.Add(sidebarLayout);
 
-        filterBar.Dock = DockStyle.Bottom;
-        filterBar.Height = 46;
-        filterBar.Padding = new Padding(16, 4, 8, 2);
+        var brandPanel = new Panel { Dock = DockStyle.Fill, BackColor = panel };
+        var brandMark = new PictureBox
+        {
+            Location = new Point(76, 14), Size = new Size(128, 128), BackColor = panel,
+            SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Nias Workshop logo", TabStop = false
+        };
+        try
+        {
+            using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("NiasWorkshop.brand-mark.png");
+            if (stream is not null)
+                using (var image = Image.FromStream(stream))
+                    brandMark.Image = new Bitmap(image);
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is System.IO.IOException || ex is InvalidOperationException || ex is ExternalException)
+        {
+        }
+        var brandName = new Label
+        {
+            Text = "Nias Workshop", Location = new Point(0, 148), Size = new Size(280, 24),
+            ForeColor = text, BackColor = panel, Font = Theme.DialogHeadingFont,
+            TextAlign = ContentAlignment.MiddleCenter, UseMnemonic = false
+        };
+        var brandTag = new Label
+        {
+            Text = "3D PRINTING INVENTORY", Location = new Point(0, 174), Size = new Size(280, 14),
+            ForeColor = green, BackColor = panel, Font = Theme.SmallSemiboldFont,
+            TextAlign = ContentAlignment.MiddleCenter, UseMnemonic = false
+        };
+        brandPanel.Controls.AddRange([brandMark, brandName, brandTag]);
+        sidebarLayout.Controls.Add(brandPanel, 0, 0);
+
+        const int menuSide = 41;
+        var menu = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, BackColor = panel, FlowDirection = FlowDirection.TopDown,
+            WrapContents = false, Padding = new Padding(menuSide, 10, 0, 0), AutoScroll = false
+        };
+        sidebarLayout.Controls.Add(menu, 0, 1);
+        menu.Controls.Add(new Label
+        {
+            Text = "INVENTORY", Width = 198, Height = 28, ForeColor = Theme.Subtle, BackColor = panel,
+            Padding = new Padding(10, 8, 0, 0), Font = Theme.SmallSemiboldFont, UseMnemonic = false
+        });
+
+        Button MakeNavButton(string text, string label, TabPage page, string shortcut)
+        {
+            var button = new Button
+            {
+                Text = text, Width = 198, Height = 45, Margin = new Padding(0, 2, 0, 2),
+                FlatStyle = FlatStyle.Flat, BackColor = panel, ForeColor = muted, Font = Theme.BodyFont,
+                TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 4, 0),
+                Cursor = Cursors.Hand, UseMnemonic = false, UseVisualStyleBackColor = false,
+                AccessibleName = label + " tab"
+            };
+            button.FlatAppearance.BorderColor = line;
+            button.FlatAppearance.BorderSize = 1;
+            button.FlatAppearance.MouseOverBackColor = Theme.Hover;
+            button.FlatAppearance.MouseDownBackColor = Theme.Pressed;
+            AddFocusCue(button);
+            button.Click += (_, _) => mainTabs.SelectedTab = page;
+            tooltips.SetToolTip(button, label + " (" + shortcut + ")");
+            return button;
+        }
+        var filamentNav = MakeNavButton("\u25C8   Filament", "Filament", filamentPage, "Ctrl+1");
+        var nozzleNav = MakeNavButton("\u25A6   Nozzles", "Nozzles", nozzlePage, "Ctrl+2");
+        var overviewNav = MakeNavButton("\u25A4   Overview", "Overview", overviewPage, "Ctrl+3");
+        var shoppingNav = MakeNavButton("\u25A3   Shopping list", "Shopping list", shoppingPage, "Ctrl+4");
+        var historyNav = MakeNavButton("\u25D4   History", "History", historyPage, "Ctrl+5");
+        menu.Controls.AddRange([filamentNav, nozzleNav, overviewNav, shoppingNav, historyNav]);
+
+        var privacy = new Label
+        {
+            Text = "\u25CF  PRIVATE BY DESIGN\r\n\r\nLocal inventory.\r\nStored inside this EXE.",
+            Dock = DockStyle.Fill, BackColor = panel, ForeColor = green,
+            Padding = new Padding(menuSide, 12, 12, 8), Font = Theme.RowDetailFont, UseMnemonic = false
+        };
+        sidebarLayout.Controls.Add(privacy, 0, 2);
+
+        // ── Workspace ─────────────────────────────────────────────────────
+        var workspace = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, BackColor = ink, ColumnCount = 1, RowCount = 4,
+            Margin = Padding.Empty, Padding = Padding.Empty
+        };
+        workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
+        filterRowStyle = new RowStyle(SizeType.Absolute, 52);
+        workspace.RowStyles.Add(filterRowStyle);
+        workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+
+        var header = new Panel { Dock = DockStyle.Fill, BackColor = ink, Padding = new Padding(25, 15, 25, 8) };
+        workspace.Controls.Add(header, 0, 0);
+        var eyebrow = new Label
+        {
+            Text = "NIAS WORKSHOP  /  3D PRINTING INVENTORY", AutoSize = true, UseMnemonic = false,
+            Location = new Point(25, 15), ForeColor = green, BackColor = ink, Font = Theme.SmallSemiboldFont
+        };
+        pageTitleLabel = new Label
+        {
+            Text = "Filament inventory", AutoSize = true, UseMnemonic = false, Location = new Point(25, 34),
+            ForeColor = text, BackColor = ink, Font = Theme.PageTitleFont
+        };
+        pageSubtitleLabel = new Label
+        {
+            Text = "", AutoSize = true, MaximumSize = new Size(760, 0), UseMnemonic = false,
+            Location = new Point(26, 84), ForeColor = muted, BackColor = ink, Font = Theme.BodyFont
+        };
+        header.Controls.AddRange([eyebrow, pageTitleLabel, pageSubtitleLabel]);
+        primaryButton = MakePrimaryButton("", (_, _) => primaryAction?.Invoke());
+        primaryButton.Size = new Size(180, 42);
+        primaryButton.Location = new Point(600, 34);
+        header.Controls.Add(primaryButton);
+        primaryButton.BringToFront();
+        void PositionPrimaryButton()
+        {
+            if (primaryButton is null) return;
+            primaryButton.Left = Math.Max(S(25), header.ClientSize.Width - primaryButton.Width - S(25));
+            primaryButton.Top = S(34);
+        }
+        header.Resize += (_, _) => PositionPrimaryButton();
+
+        // Filter row: shared search/sort/stock filter under the header.
+        filterHost.Dock = DockStyle.Fill;
+        filterHost.BackColor = ink;
+        filterHost.Padding = new Padding(25, 0, 25, 8);
+        filterHost.Margin = Padding.Empty;
+        workspace.Controls.Add(filterHost, 0, 1);
+        filterBar.Dock = DockStyle.Fill;
         filterBar.BackColor = ink;
+        filterBar.Padding = Padding.Empty;
         filterBar.WrapContents = false;
-        var searchLabel = new Label { Text = "Search", ForeColor = muted, Font = fontRowDetail, AutoSize = true, Margin = new Padding(4, 13, 2, 0) };
-        searchBox.Width = 190;
-        searchBox.Margin = new Padding(0, 9, 12, 0);
-        searchBox.BackColor = panelRaised;
+        filterHost.Controls.Add(filterBar);
+        var searchLabel = new Label { Text = "Search", ForeColor = muted, Font = Theme.SmallSemiboldFont, AutoSize = true, Margin = new Padding(0, 14, 7, 0), UseMnemonic = false };
+        searchBox.Width = 230;
+        searchBox.Margin = new Padding(0, 8, 18, 0);
+        searchBox.BackColor = panel;
         searchBox.ForeColor = text;
         searchBox.BorderStyle = BorderStyle.FixedSingle;
-        searchBox.Font = fontRowQuantity;
+        searchBox.Font = Theme.BodyFont;
         searchBox.AccessibleName = "Search inventory and shopping list";
-        var sortLabel = new Label { Text = "Sort", ForeColor = muted, Font = fontRowDetail, AutoSize = true, Margin = new Padding(4, 13, 2, 0) };
+        Theme.EnableDarkTheme(searchBox);
+        var sortLabel = new Label { Text = "Sort", ForeColor = muted, Font = Theme.SmallSemiboldFont, AutoSize = true, Margin = new Padding(0, 14, 7, 0), UseMnemonic = false };
         sortCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-        sortCombo.Width = 160;
-        sortCombo.Margin = new Padding(0, 7, 12, 0);
-        sortCombo.BackColor = panelRaised;
+        sortCombo.Width = 176;
+        sortCombo.Margin = new Padding(0, 8, 18, 0);
+        sortCombo.BackColor = panel;
         sortCombo.ForeColor = text;
         sortCombo.FlatStyle = FlatStyle.Flat;
-        sortCombo.Font = fontRowQuantity;
+        sortCombo.Font = Theme.BodyFont;
         sortCombo.AccessibleName = "Sort items";
         sortCombo.Items.AddRange(new object[] { "Brand (A–Z)", "Type (A–Z)", "Quantity (high–low)", "Quantity (low–high)", "Recently added" });
         sortCombo.SelectedIndex = 0;
+        Theme.EnableDarkTheme(sortCombo);
         viewLabel.Text = "Show";
         viewLabel.ForeColor = muted;
-        viewLabel.Font = fontRowDetail;
+        viewLabel.Font = Theme.SmallSemiboldFont;
         viewLabel.AutoSize = true;
-        viewLabel.Margin = new Padding(4, 13, 2, 0);
+        viewLabel.Margin = new Padding(0, 14, 7, 0);
+        viewLabel.UseMnemonic = false;
         viewCombo.DropDownStyle = ComboBoxStyle.DropDownList;
         viewCombo.Width = 160;
-        viewCombo.Margin = new Padding(0, 7, 12, 0);
-        viewCombo.BackColor = panelRaised;
+        viewCombo.Margin = new Padding(0, 8, 18, 0);
+        viewCombo.BackColor = panel;
         viewCombo.ForeColor = text;
         viewCombo.FlatStyle = FlatStyle.Flat;
-        viewCombo.Font = fontRowQuantity;
+        viewCombo.Font = Theme.BodyFont;
         viewCombo.AccessibleName = "Show stock filter";
         viewCombo.Items.AddRange(new object[] { "In stock", "Empty / used up", "All items" });
         viewCombo.SelectedIndex = 0;
+        Theme.EnableDarkTheme(viewCombo);
         filterBar.Controls.AddRange(new Control[] { searchLabel, searchBox, sortLabel, sortCombo, viewLabel, viewCombo });
         searchBox.TextChanged += (_, _) => { searchTimer.Stop(); searchTimer.Start(); };
         searchTimer.Tick += (_, _) => { searchTimer.Stop(); RefreshViews(); };
         sortCombo.SelectedIndexChanged += (_, _) => { if (sortCombo.SelectedIndex >= 0) RefreshViews(); };
         viewCombo.SelectedIndexChanged += (_, _) => { if (viewCombo.SelectedIndex >= 0) RefreshViews(); };
 
-        topArea.Dock = DockStyle.Top;
-        topArea.Height = 96;
-        topArea.BackColor = ink;
-        topArea.Controls.Add(filterBar);
-        topArea.Controls.Add(navigation);
-        contentHost.Controls.Add(topArea);
+        contentHost.Dock = DockStyle.Fill;
+        contentHost.BackColor = ink;
+        contentHost.Margin = Padding.Empty;
+        workspace.Controls.Add(contentHost, 0, 2);
+        mainTabs.Appearance = TabAppearance.FlatButtons;
+        mainTabs.SizeMode = TabSizeMode.Fixed;
+        mainTabs.ItemSize = new Size(0, 1);
+        mainTabs.Padding = Point.Empty;
+        mainTabs.Margin = Padding.Empty;
+        mainTabs.BackColor = ink;
+        mainTabs.Location = new Point(-2, -2);
+        mainTabs.Size = new Size(100, 100);
+        Theme.EnableDarkTheme(mainTabs);
+        foreach (var page in new[] { filamentPage, nozzlePage, overviewPage, shoppingPage, historyPage })
+        {
+            page.BackColor = ink;
+            page.ForeColor = text;
+            page.Padding = Padding.Empty;
+            page.UseVisualStyleBackColor = false;
+            mainTabs.TabPages.Add(page);
+        }
+        mainTabs.SelectedIndex = 0;
+        contentHost.Controls.Add(mainTabs);
+        // The tab pages are switched from the sidebar; the TabControl only hosts
+        // them. Pushing it slightly past the content area lets the pages cover
+        // every edge, and clipping to the page area hides the classic border.
+        var tabBleed = S(5);
+        void FitTabs()
+        {
+            mainTabs.Bounds = new Rectangle(-tabBleed, -tabBleed, contentHost.ClientSize.Width + tabBleed * 2, contentHost.ClientSize.Height + tabBleed * 2);
+            mainTabs.Region = new Region(mainTabs.DisplayRectangle);
+        }
+        contentHost.Resize += (_, _) => FitTabs();
+
+        // Footer: undo + live status on the left, version/privacy line on the right.
+        undoButton = Theme.MakeButton("Undo", ink, Theme.Disabled);
+        undoButton.Size = new Size(64, 22);
+        undoButton.Margin = new Padding(18, 3, 6, 3);
+        undoButton.Font = Theme.SmallSemiboldFont;
+        undoButton.AccessibleName = "Undo last action";
+        AddFocusCue(undoButton);
+        // Windows dims disabled button text almost to black on the dark shell;
+        // repaint it in the palette's subtle tone so the control stays legible.
+        undoButton.Paint += (_, e) =>
+        {
+            if (undoButton.Enabled) return;
+            TextRenderer.DrawText(e.Graphics, undoButton.Text, undoButton.Font, undoButton.ClientRectangle, Theme.Subtle,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        };
+        undoButton.Click += (_, _) => UndoLastAction();
+        var footerLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, BackColor = ink, ColumnCount = 3, RowCount = 1,
+            Margin = Padding.Empty, Padding = Padding.Empty
+        };
+        footerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        footerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        footerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        footerLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        status.Text = "●  INVENTORY SAVED WITH THIS APP";
+        status.Dock = DockStyle.Fill;
+        status.ForeColor = muted;
+        status.BackColor = ink;
+        status.Font = Theme.SmallFont;
+        status.TextAlign = ContentAlignment.MiddleLeft;
+        status.Padding = new Padding(8, 0, 10, 0);
+        status.AutoEllipsis = true;
+        status.UseMnemonic = false;
+        footerMeta.Text = $"v{AppInfo.ReleaseVersion()}  •  OFFLINE BY DESIGN  •  YOUR DATA STAYS HERE";
+        footerMeta.Dock = DockStyle.Fill;
+        footerMeta.AutoSize = true;
+        footerMeta.ForeColor = muted;
+        footerMeta.BackColor = ink;
+        footerMeta.Font = Theme.FooterFont;
+        footerMeta.TextAlign = ContentAlignment.MiddleRight;
+        footerMeta.Padding = new Padding(0, 0, 25, 0);
+        footerMeta.UseMnemonic = false;
+        footerLayout.Controls.Add(undoButton, 0, 0);
+        footerLayout.Controls.Add(status, 1, 0);
+        footerLayout.Controls.Add(footerMeta, 2, 0);
+        workspace.Controls.Add(footerLayout, 0, 3);
+
+        // ── Shell: fixed 280px sidebar + fluid workspace ──────────────────
+        var shell = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, BackColor = ink, ColumnCount = 2, RowCount = 1,
+            Margin = Padding.Empty, Padding = Padding.Empty
+        };
+        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280));
+        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        Controls.Add(shell);
+        shell.Controls.Add(sidebar, 0, 0);
+        shell.Controls.Add(workspace, 1, 0);
+
         void UpdateNavigation()
         {
-            foreach (var (button, page) in new[]
+            foreach (var (button, navPage) in new[]
             {
-                (filamentTabButton, filamentPage),
-                (nozzleTabButton, nozzlePage),
-                (overviewTabButton, overviewPage),
-                (historyTabButton, historyPage),
-                (shoppingTabButton, shoppingPage)
+                (filamentNav, filamentPage),
+                (nozzleNav, nozzlePage),
+                (overviewNav, overviewPage),
+                (shoppingNav, shoppingPage),
+                (historyNav, historyPage)
             })
             {
-                var active = mainTabs.SelectedTab == page;
-                button.BackColor = active ? text : panelRaised;
-                button.ForeColor = active ? ink : muted;
-                button.Font = active ? fontTabActive : fontTabInactive;
+                var active = mainTabs.SelectedTab == navPage;
+                button.BackColor = active ? Theme.SelectedBg : panel;
+                button.ForeColor = active ? green : muted;
+                button.FlatAppearance.MouseOverBackColor = active ? Theme.SelectedBg : Theme.Hover;
+            }
+
+            var page = mainTabs.SelectedTab;
+            string titleText, subtitleText, actionText;
+            Action action;
+            if (page == nozzlePage)
+            {
+                titleText = "Nozzle inventory";
+                subtitleText = "Keep printer brands, systems, diameters, materials, and quantities in one place.";
+                actionText = "＋  Add nozzle";
+                action = () => AddNozzle();
+            }
+            else if (page == overviewPage)
+            {
+                titleText = "Inventory overview";
+                subtitleText = "Every spool and nozzle at a glance, with export, print, backup, and settings tools.";
+                actionText = "Export backup…";
+                action = () => ExportBackupFile();
+            }
+            else if (page == shoppingPage)
+            {
+                titleText = "Shopping list";
+                subtitleText = "Plan purchases, estimate costs, and mark items as bought when they arrive.";
+                actionText = "＋  Add shopping item";
+                action = () => AddShoppingItem();
+            }
+            else if (page == historyPage)
+            {
+                titleText = "Usage history";
+                subtitleText = "Lifetime filament used, spend, monthly usage, and the latest 500 recorded events.";
+                actionText = "Export history CSV";
+                action = () => ExportHistoryCsv();
+            }
+            else
+            {
+                titleText = "Filament inventory";
+                subtitleText = "Track spools, remaining grams, low-stock levels, and projected run-out dates.";
+                actionText = "＋  Add filament";
+                action = () => AddSpool();
+            }
+            if (pageTitleLabel is not null) pageTitleLabel.Text = titleText;
+            if (pageSubtitleLabel is not null) pageSubtitleLabel.Text = subtitleText;
+            primaryAction = action;
+            if (primaryButton is not null)
+            {
+                primaryButton.Text = actionText;
+                primaryButton.AccessibleName = CleanButtonText(actionText);
+                primaryButton.Width = Math.Max(S(178), TextRenderer.MeasureText(actionText, Theme.ButtonFont).Width + S(48));
+                PositionPrimaryButton();
             }
             UpdateFilterBar();
         }
@@ -452,53 +700,26 @@ public sealed partial class MainForm : Form
             RefreshVisiblePage();
         };
         UpdateNavigation();
+        FitTabs();
 
         SetupCards(filamentCards);
         SetupCards(nozzleCards);
         SetupCards(overviewList);
-        filamentCards.FlowDirection = FlowDirection.TopDown;
-        filamentCards.WrapContents = false;
-        filamentCards.SizeChanged += (_, _) => ResizeListRows(filamentCards);
-        nozzleCards.FlowDirection = FlowDirection.TopDown;
-        nozzleCards.WrapContents = false;
-        nozzleCards.SizeChanged += (_, _) => ResizeListRows(nozzleCards);
-        overviewList.FlowDirection = FlowDirection.TopDown;
-        overviewList.WrapContents = false;
-        overviewList.SizeChanged += (_, _) => ResizeListRows(overviewList);
         SetupCards(shoppingCards);
-        shoppingCards.FlowDirection = FlowDirection.TopDown;
-        shoppingCards.WrapContents = false;
-        shoppingCards.SizeChanged += (_, _) => ResizeListRows(shoppingCards);
         SetupCards(historyCards);
-        historyCards.FlowDirection = FlowDirection.TopDown;
-        historyCards.WrapContents = false;
-        historyCards.SizeChanged += (_, _) => ResizeListRows(historyCards);
 
-        var filamentToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(16, 10, 8, 4), BackColor = ink };
-        filamentToolbar.Controls.Add(MakeButton("＋  Add filament", (_, _) => AddSpool()));
+        // Filament and Nozzles use the header primary action; the list fills below it.
         filamentPage.Controls.Add(filamentCards);
-        filamentPage.Controls.Add(filamentToolbar);
-        var nozzleToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(16, 10, 8, 4), BackColor = ink };
-        nozzleToolbar.Controls.Add(MakeButton("＋  Add nozzle", (_, _) => AddNozzle()));
         nozzlePage.Controls.Add(nozzleCards);
-        nozzlePage.Controls.Add(nozzleToolbar);
 
-        var overviewToolbar = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            Height = 148,
-            WrapContents = true,
-            Padding = new Padding(16, 10, 8, 4),
-            BackColor = ink
-        };
-        overviewToolbar.Controls.Add(MakeButton("Export list", (_, _) => ExportOverviewList()));
-        overviewToolbar.Controls.Add(MakeButton("Export CSV", (_, _) => ExportOverviewCsv()));
+        var overviewToolbar = MakePageToolbar();
+        overviewToolbar.Controls.Add(MakeSecondaryButton("Export list", (_, _) => ExportOverviewList()));
+        overviewToolbar.Controls.Add(MakeSecondaryButton("Export CSV", (_, _) => ExportOverviewCsv()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Import CSV…", (_, _) => ImportCsvFile()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("CSV template…", (_, _) => ExportCsvTemplate()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Print list", (_, _) => PrintInventoryList()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Print labels", (_, _) => PrintSpoolLabels()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Backups…", (_, _) => OpenBackups()));
-        overviewToolbar.Controls.Add(MakeSecondaryButton("Export backup…", (_, _) => ExportBackupFile()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Import backup…", (_, _) => ImportBackupFile()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Add low-stock to list", (_, _) => AddLowStockToShoppingList()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Settings…", (_, _) => OpenSettings()));
@@ -506,8 +727,7 @@ public sealed partial class MainForm : Form
         overviewPage.Controls.Add(overviewList);
         overviewPage.Controls.Add(overviewToolbar);
 
-        var shoppingToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(16, 10, 8, 4), BackColor = ink };
-        shoppingToolbar.Controls.Add(MakeButton("＋  Add shopping item", (_, _) => AddShoppingItem()));
+        var shoppingToolbar = MakePageToolbar();
         shoppingToolbar.Controls.Add(MakeSecondaryButton("Copy list", (_, _) => CopyShoppingList()));
         shoppingToolbar.Controls.Add(MakeSecondaryButton("Export CSV", (_, _) => ExportShoppingCsv()));
         shoppingToolbar.Controls.Add(MakeSecondaryButton("Print list", (_, _) => PrintShoppingList()));
@@ -517,105 +737,86 @@ public sealed partial class MainForm : Form
         shoppingPage.Controls.Add(shoppingCards);
         shoppingPage.Controls.Add(shoppingToolbar);
 
-        var historyToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 92, Padding = new Padding(16, 10, 8, 4), BackColor = ink, WrapContents = true };
-        historyToolbar.Controls.Add(MakeSecondaryButton("Export history CSV", (_, _) => ExportHistoryCsv()));
+        var historyToolbar = MakePageToolbar();
         historyToolbar.Controls.Add(MakeSecondaryButton("Print history", (_, _) => PrintHistory()));
         historyToolbar.Controls.Add(new Label
         {
             Text = "Usage history is stored inside this EXE with the inventory and keeps the latest 500 events.",
             ForeColor = muted,
-            Font = fontRowDetail,
+            Font = Theme.RowDetailFont,
             AutoSize = true,
-            Margin = new Padding(4, 12, 0, 0)
+            UseMnemonic = false,
+            Margin = new Padding(4, 8, 0, 0)
         });
         historyPage.Controls.Add(historyCards);
         historyPage.Controls.Add(historyToolbar);
 
-        status.Text = "●  INVENTORY SAVED WITH THIS APP";
-        status.Dock = DockStyle.Fill;
-        status.Height = 30;
-        status.Padding = new Padding(18, 5, 0, 0);
-        status.ForeColor = muted;
-        status.BackColor = panel;
-
-        var rootLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3,
-            BackColor = ink,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty
-        };
-        rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        header.Dock = DockStyle.Fill;
-        contentHost.Dock = DockStyle.Fill;
-        rootLayout.Controls.Add(header, 0, 0);
-        rootLayout.Controls.Add(contentHost, 0, 1);
-        rootLayout.Controls.Add(status, 0, 2);
-        Controls.Add(rootLayout);
+        // Everything above was authored at 96 DPI; scale the whole shell once
+        // so geometry matches the DPI-aware fonts and update derived positions.
+        DpiLayout.ScaleTree(shell, uiScale);
+        UpdateNavigation();
+        FitTabs();
         UpdateUndoButton();
     }
 
-    private Button MakeButton(string text, EventHandler click)
+    private Button MakePrimaryButton(string text, EventHandler click)
     {
-        var button = new Button { Text = text, AutoSize = true, Height = 40, FlatStyle = FlatStyle.Flat, BackColor = green, ForeColor = ink, Font = new Font("Segoe UI", 9, FontStyle.Bold), Margin = new Padding(4, 2, 8, 2), Cursor = Cursors.Hand, Padding = new Padding(12, 0, 12, 0) };
-        button.FlatAppearance.BorderSize = 0;
-        button.FlatAppearance.MouseOverBackColor = Color.White;
+        var button = Theme.MakePrimaryButton(text, click);
+        button.AutoSize = false;
+        button.Height = 42;
+        button.Width = 180;
+        button.Padding = new Padding(8, 0, 8, 0);
         button.AccessibleName = CleanButtonText(text);
         AddFocusCue(button);
-        MakeRounded(button, 18);
-        button.Click += click;
-        return button;
-    }
-
-    private Button MakeTabButton(string text, TabPage page)
-    {
-        var button = new Button
-        {
-            Text = text,
-            Size = new Size(text == "Shopping list" ? 144 : 124, 40),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = panelRaised,
-            ForeColor = muted,
-            Font = fontTabInactive,
-            Margin = new Padding(3, 0, 5, 0),
-            Cursor = Cursors.Hand,
-            AccessibleName = text + " tab"
-        };
-        button.FlatAppearance.BorderColor = line;
-        button.FlatAppearance.MouseOverBackColor = Theme.Hover;
-        AddFocusCue(button);
-        MakeRounded(button, 12);
-        button.Click += (_, _) => mainTabs.SelectedTab = page;
         return button;
     }
 
     private Button MakeSecondaryButton(string text, EventHandler click)
     {
-        var button = new Button { Text = text, AutoSize = true, Height = 40, FlatStyle = FlatStyle.Flat, BackColor = panelRaised, ForeColor = this.text, Font = new Font("Segoe UI", 9, FontStyle.Regular), Margin = new Padding(4, 2, 8, 2), Cursor = Cursors.Hand, Padding = new Padding(12, 0, 12, 0) };
+        var button = new Button
+        {
+            Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = panelRaised, ForeColor = this.text, Font = Theme.ButtonFont,
+            Margin = new Padding(0, 0, 8, 0), Cursor = Cursors.Hand,
+            Padding = new Padding(12, 8, 12, 8), UseMnemonic = false,
+            UseVisualStyleBackColor = false, AccessibleName = CleanButtonText(text)
+        };
         button.FlatAppearance.BorderColor = line;
+        button.FlatAppearance.BorderSize = 1;
         button.FlatAppearance.MouseOverBackColor = Theme.Hover;
-        button.AccessibleName = CleanButtonText(text);
+        button.FlatAppearance.MouseDownBackColor = Theme.Pressed;
         AddFocusCue(button);
-        MakeRounded(button, 18);
         button.Click += click;
         return button;
     }
+
+    // Wrapping action row used at the top of the Overview, Shopping and
+    // History pages. It grows downwards when the window is narrow.
+    private FlowLayoutPanel MakePageToolbar() => new()
+    {
+        Dock = DockStyle.Top,
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        WrapContents = true,
+        FlowDirection = FlowDirection.LeftToRight,
+        Padding = new Padding(25, 8, 17, 0),
+        Margin = Padding.Empty,
+        BackColor = ink
+    };
 
     internal static string CleanButtonText(string text) =>
         text.Replace("＋", "").Trim();
 
     internal static void AddFocusCue(Control control)
     {
+        var showFocusCues = typeof(Control).GetProperty("ShowFocusCues", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         control.Enter += (_, _) => control.Invalidate();
         control.Leave += (_, _) => control.Invalidate();
         control.Paint += (_, e) =>
         {
             if (!control.Focused) return;
+            if (showFocusCues?.GetValue(control) is bool show && !show) return;
             var rect = control.ClientRectangle;
             rect.Inflate(-2, -2);
             ControlPaint.DrawFocusRectangle(e.Graphics, rect, control.ForeColor, control.BackColor);
@@ -626,45 +827,25 @@ public sealed partial class MainForm : Form
     {
         var page = mainTabs.SelectedTab;
         var showFilterBar = page != historyPage;
-        filterBar.Visible = showFilterBar;
+        filterHost.Visible = showFilterBar;
+        if (filterRowStyle is not null) filterRowStyle.Height = showFilterBar ? S(52) : 0;
         var showStockFilter = page != shoppingPage;
         viewLabel.Visible = showStockFilter;
         viewCombo.Visible = showStockFilter;
-        topArea.Height = showFilterBar ? 96 : 50;
+        filterHost.Parent?.PerformLayout();
     }
 
-    internal static void MakeRounded(Control control, int radius)
-    {
-        void Apply(object? _, EventArgs __)
-        {
-            if (control.Width < 2 || control.Height < 2) return;
-            using var path = RoundedPath(new Rectangle(0, 0, control.Width, control.Height), radius);
-            control.Region = new Region(path);
-        }
-        control.Resize += Apply;
-        Apply(null, EventArgs.Empty);
-    }
-
-    private static System.Drawing.Drawing2D.GraphicsPath RoundedPath(Rectangle rect, int radius)
-    {
-        var path = new System.Drawing.Drawing2D.GraphicsPath();
-        var d = radius * 2;
-        path.AddArc(rect.Left, rect.Top, d, d, 180, 90);
-        path.AddArc(rect.Right - d, rect.Top, d, d, 270, 90);
-        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
-        path.AddArc(rect.Left, rect.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
-    }
-
-    private void SetupCards(FlowLayoutPanel cards)
+    private void SetupCards(Panel cards)
     {
         cards.Dock = DockStyle.Fill;
         cards.AutoScroll = true;
-        cards.WrapContents = true;
         // Keep the final row clear of the app's bottom status bar when scrolling.
-        cards.Padding = new Padding(18, 16, 18, 56);
+        cards.Padding = new Padding(25, 10, 25, 56);
         cards.BackColor = ink;
+        Theme.EnableDarkTheme(cards);
+        // ClientSize (not Size) changes when a scrollbar appears; refit the rows
+        // so a vertical bar never triggers a horizontal one.
+        cards.ClientSizeChanged += (_, _) => ResizeListRows(cards);
         typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
             ?.SetValue(cards, true);
     }
