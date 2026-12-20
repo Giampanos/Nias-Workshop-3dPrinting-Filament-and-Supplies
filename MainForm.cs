@@ -729,16 +729,14 @@ public sealed partial class MainForm : Form
         overviewPage.Controls.Add(overviewToolbar);
 
         var shoppingToolbar = MakePageToolbar();
+        shoppingToolbar.Controls.Add(MakeSecondaryButton("＋  Add shopping item", (_, _) => AddShoppingItem()));
         shoppingToolbar.Controls.Add(MakeSecondaryButton("Copy list", (_, _) => CopyShoppingList()));
         shoppingToolbar.Controls.Add(MakeSecondaryButton("Export CSV", (_, _) => ExportShoppingCsv()));
         shoppingToolbar.Controls.Add(MakeSecondaryButton("Print list", (_, _) => PrintShoppingList()));
         var clearShoppingButton = MakeSecondaryButton("Clear all", (_, _) => ClearShoppingList());
         clearShoppingButton.ForeColor = Theme.Danger;
         shoppingToolbar.Controls.Add(clearShoppingButton);
-        var shoppingActionToolbar = MakePageToolbar();
-        shoppingActionToolbar.Controls.Add(MakePrimaryButton("＋  Add shopping item", (_, _) => AddShoppingItem()));
         shoppingPage.Controls.Add(shoppingCards);
-        shoppingPage.Controls.Add(shoppingActionToolbar);
         shoppingPage.Controls.Add(shoppingToolbar);
 
         var historyToolbar = MakePageToolbar();

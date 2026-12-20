@@ -1,7 +1,7 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
-[![Latest release](https://img.shields.io/badge/release-v1.5.1-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.5.2-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 [![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/actions)
@@ -11,7 +11,7 @@ nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
 alerts, usage history and run-out forecasts, and produces plain-text, CSV and
 printable lists — all from one single-file executable.
 
-Version **1.5.1**. No installer, no telemetry and no sidecar data files:
+Version **1.5.2**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source) branch.
@@ -34,7 +34,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 *History: usage and spend insights stored inside the EXE with the inventory.*
 
-![Shopping list page showing a filament item and a nozzle item with quantities, prices and Bought controls, and the Add shopping item button above the SHOPPING LIST heading](screenshots/shopping-list.png)
+![Shopping list page showing a filament item and a nozzle item with quantities, prices and Bought controls, and the Add shopping item button first in the toolbar](screenshots/shopping-list.png)
 
 *Shopping list: filament and nozzle restock items with prices that move into inventory when purchased.*
 
@@ -258,9 +258,9 @@ saved.
 - **Add low-stock to list** on the Overview tab adds low-stock filaments and
   nozzles to the shopping list without duplicating items already listed;
   spool weight is part of the match.
-- **Copy list**, **Export CSV**, **Print list** and **Clear all** are available
-  from the shopping-list toolbar; **＋ Add shopping item** sits directly above
-  the **SHOPPING LIST** heading.
+- **Add shopping item**, **Copy list**, **Export CSV**, **Print list** and
+  **Clear all** share the shopping-list toolbar above the **SHOPPING LIST**
+  heading.
 
 ## Overview, search and filters
 
@@ -473,7 +473,7 @@ to the `source` branch, pull requests and manual dispatches:
    workflow artifacts.
 
 Tag-based releases use `.github/workflows/release.yml`: pushing a tag such as
-`v1.5.1` verifies the tag matches the version in `Program.cs`, runs the tests,
+`v1.5.2` verifies the tag matches the version in `Program.cs`, runs the tests,
 builds the EXE, optionally signs it when repository secrets
 `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are configured, and
 creates a GitHub Release with the built
