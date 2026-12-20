@@ -1,7 +1,7 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
-[![Latest release](https://img.shields.io/badge/release-v1.5.0-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.5.1-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 [![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/actions)
@@ -11,26 +11,30 @@ nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
 alerts, usage history and run-out forecasts, and produces plain-text, CSV and
 printable lists — all from one single-file executable.
 
-Version **1.5.0**. No installer, no telemetry and no sidecar data files:
+Version **1.5.1**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source) branch.
 
 ## Screenshots
 
-![Filament inventory page in a dark sidebar-and-workspace layout showing five filament entries with low-stock markers, remaining percentages, run-out forecasts, and Use, Finish, Edit and Delete controls](screenshots/filament-inventory.png)
+![Filament inventory page in a dark sidebar-and-workspace layout showing five filament entries with low-stock markers, remaining percentages, run-out forecasts, and Use, Finish, Edit and Delete controls, with the Add filament button above the FILAMENT heading](screenshots/filament-inventory.png)
 
-*Filament: per-spool remaining grams, low-stock warnings, run-out forecasts and quick actions.*
+*Filament: per-spool remaining grams, low-stock warnings, run-out forecasts and quick actions, with **Add filament** above the list.*
 
-![Overview page showing the full inventory with filament rows, nozzle rows and export, print, backup and settings buttons](screenshots/overview.png)
+![Nozzle inventory page in a dark sidebar-and-workspace layout showing spare nozzles with quantities and Edit and Delete controls, with the Add nozzle button above the NOZZLES heading](screenshots/nozzles.png)
+
+*Nozzles: spare nozzle stock with quantities and quick actions, with **Add nozzle** above the list.*
+
+![Overview page showing the full inventory with filament rows, nozzle rows and a toolbar of export, print, backup and settings buttons, with Export backup next to Import backups](screenshots/overview.png)
 
 *Overview: filament and nozzle stock together, with export, print, backup and settings actions.*
 
-![History page showing lifetime filament used, spend history, monthly usage, usage by brand and projected run-out](screenshots/history.png)
+![History page showing Print history and Export history CSV stacked above lifetime filament used, spend history, monthly usage, usage by brand and projected run-out](screenshots/history.png)
 
 *History: usage and spend insights stored inside the EXE with the inventory.*
 
-![Shopping list page showing a filament item and a nozzle item with quantities, prices and Bought controls](screenshots/shopping-list.png)
+![Shopping list page showing a filament item and a nozzle item with quantities, prices and Bought controls, and the Add shopping item button above the SHOPPING LIST heading](screenshots/shopping-list.png)
 
 *Shopping list: filament and nozzle restock items with prices that move into inventory when purchased.*
 
@@ -41,11 +45,11 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 ## Highlights
 
 - **Dark sidebar workspace** in the style of the companion Nias Workshop
-  Crash Diagnostic Tool: a fixed navigation sidebar, page header with the
-  primary action, filter row, flat surface cards with mint accents, and dark
-  dialogs, combo boxes and scrollbars (system colours are kept in
-  high-contrast mode). On short windows the sidebar tightens its brand block
-  and privacy note so all six tabs stay reachable.
+  Crash Diagnostic Tool: a fixed navigation sidebar, page header, filter row,
+  flat surface cards with mint accents, page toolbars that sit directly above
+  each section heading, and dark dialogs, combo boxes and scrollbars (system
+  colours are kept in high-contrast mode). On short windows the sidebar
+  tightens its brand block and privacy note so all six tabs stay reachable.
 - **Filament inventory** with brand/type/color/diameter suggestions, quantity,
   price per spool, spool weight and notes.
 - **Per-spool tracking** for every filament entry: each physical spool has its
@@ -75,7 +79,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 - **Undo** for all inventory and shopping-list changes (up to 20 steps per
   session) with an action-specific Undo tooltip.
 - **Automatic backups**, one-click restore and startup recovery, a backup
-  reminder, and manual atomic **Export backup…** / **Import backup…** to a
+  reminder, and manual atomic **Export backup** / **Import backups** to a
   `.json` file you choose.
 - **Missing-data and storage-location warnings** for copied/replaced EXEs and
   for network, cloud-synced or non-NTFS volumes.
@@ -164,16 +168,17 @@ privacy details.
 
 1. Put `Nias Workshop 3dPrinting Filament and Supplies.exe` in a normal folder
    on an NTFS drive and run it.
-2. Open the **Filament** tab and choose **＋ Add filament** to add a spool, or
-   use **Import CSV…** on the Overview tab for bulk entry.
-3. On the **Nozzles** tab, choose **＋ Add nozzle** for spare nozzles.
+2. Open the **Filament** tab and choose **＋ Add filament** above the FILAMENT
+   heading to add a spool, or use **Import CSV…** on the Overview tab for bulk
+   entry.
+3. On the **Nozzles** tab, choose **＋ Add nozzle** above NOZZLES for spare nozzles.
 4. Record filament use with **Use…** on a spool row, finish a spool with
    **Finish spool**, or pick a tab's button to add and edit stock.
 5. Add restock items on the **Shopping list** tab and use **Bought** to move a
    purchased item into inventory and record its spend.
 6. Open **Overview** for the combined stock list and export/print/backup
    actions, and **History** for usage and spend insights.
-7. Occasionally choose **Export backup…** on Overview to keep a restorable
+7. Occasionally choose **Export backup** on Overview to keep a restorable
    `.json` snapshot somewhere safe.
 
 ## Inventory storage: one EXE, no sidecar files
@@ -194,8 +199,8 @@ timestamp (UTC) and full inventory snapshot. **Backups…** on the Overview tab
 lists them and restores a selected backup; the current inventory is backed up
 first, and a restore can be undone.
 
-**Export backup…** writes a restorable snapshot to any `.json` file you choose,
-and **Import backup…** validates and restores such a file. These files are only
+**Export backup** writes a restorable snapshot to any `.json` file you choose,
+and **Import backups** validates and restores such a file. These files are only
 created or chosen manually through dialogs — the app never creates automatic
 sidecar data files. Import replaces the current inventory, backs it up first,
 and can be undone. Backup files are written atomically (temp file + replace)
@@ -254,7 +259,8 @@ saved.
   nozzles to the shopping list without duplicating items already listed;
   spool weight is part of the match.
 - **Copy list**, **Export CSV**, **Print list** and **Clear all** are available
-  from the shopping-list toolbar.
+  from the shopping-list toolbar; **＋ Add shopping item** sits directly above
+  the **SHOPPING LIST** heading.
 
 ## Overview, search and filters
 
@@ -282,8 +288,9 @@ saved.
 - Events are recorded for filament use, finished spools, purchases,
   filament/nozzle/shopping add-edit-delete and backup restores/imports. The
   event log keeps the latest 500 events inside the inventory snapshot.
-- **Export history CSV** and **Print history** use the same event log and
-  printouts include a page-number/date footer.
+- **Print history** and **Export history CSV** are stacked above the History
+  insights and use the same event log; printouts include a page-number/date
+  footer.
 
 ## Undo, backups and recovery
 
@@ -380,7 +387,7 @@ saved.
 - Update downloads are temporary files under `%TEMP%\NiasWorkshopUpdate`;
   downloads older than a day are removed automatically on a later launch.
 - Inventory stays inside the EXE on your own PC. Backup and export files are
-  written only when you choose **Export backup…** (or export a list/CSV), and
+  written only when you choose **Export backup** (or export a list/CSV), and
   print previews stay local.
 - The only registry data is the small settings/memory key described under
   [Inventory storage](#inventory-storage-one-exe-no-sidecar-files).
@@ -466,7 +473,7 @@ to the `source` branch, pull requests and manual dispatches:
    workflow artifacts.
 
 Tag-based releases use `.github/workflows/release.yml`: pushing a tag such as
-`v1.5.0` verifies the tag matches the version in `Program.cs`, runs the tests,
+`v1.5.1` verifies the tag matches the version in `Program.cs`, runs the tests,
 builds the EXE, optionally signs it when repository secrets
 `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are configured, and
 creates a GitHub Release with the built
@@ -533,7 +540,7 @@ CODE_SIGNING_POLICY.md  Code signing status, process, roles and privacy statemen
   filesystems strip them.
 - **Keep the inventory-bearing EXE safe.** A fresh build, repo or Desktop copy
   has no embedded inventory. Put your real inventory-bearing EXE somewhere safe
-  and keep using that file, and occasionally use **Export backup…** to keep a
+  and keep using that file, and occasionally use **Export backup** to keep a
   restorable file elsewhere. Exporting a text/CSV list from Overview is a
   snapshot, not a restorable backup.
 - **Moving the EXE.** To move or back up an inventory safely, keep using the
