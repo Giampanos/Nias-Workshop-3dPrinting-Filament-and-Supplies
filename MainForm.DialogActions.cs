@@ -30,8 +30,7 @@ public sealed partial class MainForm
 
     private void OpenAbout()
     {
-        using var form = new AboutForm();
-        form.ShowDialog(this);
+        mainTabs.SelectedTab = aboutPage;
     }
 
     private void ExportBackupFile()

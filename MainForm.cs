@@ -37,6 +37,7 @@ public sealed partial class MainForm : Form
     private readonly TabPage nozzlePage = new("Nozzles");
     private readonly TabPage shoppingPage = new("Shopping list");
     private readonly TabPage historyPage = new("History");
+    private readonly TabPage aboutPage = new("About");
     private readonly Panel filamentCards = new();
     private readonly Panel nozzleCards = new();
     private readonly Panel overviewList = new();
@@ -51,6 +52,12 @@ public sealed partial class MainForm : Form
     private string? storageIssue;
     private float uiScale = 1f;
     private int lastDeviceDpi = 96;
+    private Panel? sidebarPanel;
+    private TableLayoutPanel? sidebarLayout;
+    private PictureBox? sidebarBrandMark;
+    private Label? sidebarBrandName;
+    private Label? sidebarBrandTag;
+    private FlowLayoutPanel? sidebarMenu;
     private TabPage? lastFilterPage;
     private readonly bool smokeTest;
     private readonly bool skipUpdateCheck;
@@ -131,7 +138,7 @@ public sealed partial class MainForm : Form
                 return;
             }
             CheckInventoryStreams(loaded);
-            if (!skipUpdateCheck) StartStartupUpdateCheck();
+            if (!skipUpdateCheck && checkForUpdates) StartStartupUpdateCheck();
         };
         Resize += (_, _) => SchedulePlacementSave();
         Move += (_, _) => SchedulePlacementSave();
@@ -179,11 +186,13 @@ public sealed partial class MainForm : Form
         lastDeviceDpi = e.DeviceDpiNew;
         uiScale = DpiScale.Factor(e.DeviceDpiNew);
         if (Math.Abs(change - 1f) > 0.01f) Scale(new SizeF(change, change));
+        LayoutSidebar();
         ResizeListRows(filamentCards);
         ResizeListRows(nozzleCards);
         ResizeListRows(overviewList);
         ResizeListRows(shoppingCards);
         ResizeListRows(historyCards);
+        LayoutAboutPage();
         RefreshViews();
     }
 
@@ -234,7 +243,8 @@ public sealed partial class MainForm : Form
         page == nozzlePage ? "nozzles" :
         page == overviewPage ? "overview" :
         page == shoppingPage ? "shopping" :
-        page == historyPage ? "history" : "filament";
+        page == historyPage ? "history" :
+        page == aboutPage ? "about" : "filament";
 
     private TabViewState CurrentViewState()
     {
@@ -420,7 +430,8 @@ public sealed partial class MainForm : Form
         var overviewNav = MakeNavButton("\u25A4   Overview", "Overview", overviewPage, "Ctrl+3");
         var shoppingNav = MakeNavButton("\u25A3   Shopping list", "Shopping list", shoppingPage, "Ctrl+4");
         var historyNav = MakeNavButton("\u25D4   History", "History", historyPage, "Ctrl+5");
-        menu.Controls.AddRange([filamentNav, nozzleNav, overviewNav, shoppingNav, historyNav]);
+        var aboutNav = MakeNavButton("\u24D8   About", "About", aboutPage, "Ctrl+6");
+        menu.Controls.AddRange([filamentNav, nozzleNav, overviewNav, shoppingNav, historyNav, aboutNav]);
 
         var privacy = new Label
         {
@@ -429,6 +440,13 @@ public sealed partial class MainForm : Form
             Padding = new Padding(menuSide, 12, 12, 8), Font = Theme.RowDetailFont, UseMnemonic = false
         };
         sidebarLayout.Controls.Add(privacy, 0, 2);
+        sidebarPanel = sidebar;
+        this.sidebarLayout = sidebarLayout;
+        sidebarBrandMark = brandMark;
+        sidebarBrandName = brandName;
+        sidebarBrandTag = brandTag;
+        sidebarMenu = menu;
+        sidebar.Resize += (_, _) => LayoutSidebar();
 
         // ── Workspace ─────────────────────────────────────────────────────
         var workspace = new TableLayoutPanel
@@ -542,7 +560,7 @@ public sealed partial class MainForm : Form
         mainTabs.Location = new Point(-2, -2);
         mainTabs.Size = new Size(100, 100);
         Theme.EnableDarkTheme(mainTabs);
-        foreach (var page in new[] { filamentPage, nozzlePage, overviewPage, shoppingPage, historyPage })
+        foreach (var page in new[] { filamentPage, nozzlePage, overviewPage, shoppingPage, historyPage, aboutPage })
         {
             page.BackColor = ink;
             page.ForeColor = text;
@@ -632,7 +650,8 @@ public sealed partial class MainForm : Form
                 (nozzleNav, nozzlePage),
                 (overviewNav, overviewPage),
                 (shoppingNav, shoppingPage),
-                (historyNav, historyPage)
+                (historyNav, historyPage),
+                (aboutNav, aboutPage)
             })
             {
                 var active = mainTabs.SelectedTab == navPage;
@@ -672,6 +691,13 @@ public sealed partial class MainForm : Form
                 actionText = "Export history CSV";
                 action = () => ExportHistoryCsv();
             }
+            else if (page == aboutPage)
+            {
+                titleText = "About";
+                subtitleText = "Application information, credits, updates, and project links.";
+                actionText = "";
+                action = () => { };
+            }
             else
             {
                 titleText = "Filament inventory";
@@ -684,12 +710,18 @@ public sealed partial class MainForm : Form
             primaryAction = action;
             if (primaryButton is not null)
             {
-                primaryButton.Text = actionText;
-                primaryButton.AccessibleName = CleanButtonText(actionText);
-                primaryButton.Width = Math.Max(S(178), TextRenderer.MeasureText(actionText, Theme.ButtonFont).Width + S(48));
-                PositionPrimaryButton();
+                var showPrimary = page != aboutPage;
+                primaryButton.Visible = showPrimary;
+                if (showPrimary)
+                {
+                    primaryButton.Text = actionText;
+                    primaryButton.AccessibleName = CleanButtonText(actionText);
+                    primaryButton.Width = Math.Max(S(178), TextRenderer.MeasureText(actionText, Theme.ButtonFont).Width + S(48));
+                    PositionPrimaryButton();
+                }
             }
             UpdateFilterBar();
+            if (page == aboutPage) LayoutAboutPage();
         }
         mainTabs.SelectedIndexChanged += (_, _) =>
         {
@@ -750,13 +782,64 @@ public sealed partial class MainForm : Form
         });
         historyPage.Controls.Add(historyCards);
         historyPage.Controls.Add(historyToolbar);
+        aboutPage.Controls.Add(BuildAboutPage());
 
         // Everything above was authored at 96 DPI; scale the whole shell once
         // so geometry matches the DPI-aware fonts and update derived positions.
         DpiLayout.ScaleTree(shell, uiScale);
+        LayoutSidebar();
         UpdateNavigation();
         FitTabs();
+        LayoutAboutPage();
         UpdateUndoButton();
+    }
+
+    // Keeps all sidebar destinations reachable on short windows: the brand
+    // block and privacy note tighten before the nav list is allowed to scroll.
+    private void LayoutSidebar()
+    {
+        if (sidebarPanel is null || sidebarLayout is null || sidebarMenu is null ||
+            sidebarBrandMark is null || sidebarBrandName is null || sidebarBrandTag is null) return;
+        var height = sidebarPanel.ClientSize.Height;
+        if (height <= 0 || sidebarLayout.RowStyles.Count < 3) return;
+
+        var menuNeed = sidebarMenu.Padding.Vertical + S(4);
+        foreach (Control control in sidebarMenu.Controls)
+            menuNeed += control.Height + control.Margin.Vertical;
+
+        var fullBrand = S(196);
+        var fullPrivacy = S(118);
+        var compactBrand = S(136);
+        var compactPrivacy = S(90);
+        var compact = height < fullBrand + fullPrivacy + menuNeed;
+        var brandRow = compact ? compactBrand : fullBrand;
+        var privacyRow = compact ? compactPrivacy : fullPrivacy;
+        var overflow = brandRow + privacyRow + menuNeed - height;
+
+        if (compact)
+        {
+            var logo = S(84);
+            sidebarBrandMark.SetBounds((S(280) - logo) / 2, S(6), logo, logo);
+            sidebarBrandName.SetBounds(0, S(95), S(280), S(22));
+            sidebarBrandTag.SetBounds(0, S(119), S(280), S(14));
+        }
+        else
+        {
+            sidebarBrandMark.SetBounds(S(76), S(14), S(128), S(128));
+            sidebarBrandName.SetBounds(0, S(148), S(280), S(24));
+            sidebarBrandTag.SetBounds(0, S(174), S(280), S(14));
+        }
+
+        sidebarLayout.RowStyles[0].Height = brandRow;
+        sidebarLayout.RowStyles[2].Height = privacyRow;
+        sidebarLayout.PerformLayout();
+
+        var scroll = overflow > 0;
+        if (sidebarMenu.AutoScroll != scroll)
+        {
+            sidebarMenu.AutoScroll = scroll;
+            sidebarMenu.PerformLayout();
+        }
     }
 
     private Button MakePrimaryButton(string text, EventHandler click)
@@ -826,7 +909,7 @@ public sealed partial class MainForm : Form
     private void UpdateFilterBar()
     {
         var page = mainTabs.SelectedTab;
-        var showFilterBar = page != historyPage;
+        var showFilterBar = page != historyPage && page != aboutPage;
         filterHost.Visible = showFilterBar;
         if (filterRowStyle is not null) filterRowStyle.Height = showFilterBar ? S(52) : 0;
         var showStockFilter = page != shoppingPage;
@@ -978,6 +1061,7 @@ public sealed partial class MainForm : Form
         if (keyData == (Keys.Control | Keys.D3)) { mainTabs.SelectedTab = overviewPage; return true; }
         if (keyData == (Keys.Control | Keys.D4)) { mainTabs.SelectedTab = shoppingPage; return true; }
         if (keyData == (Keys.Control | Keys.D5)) { mainTabs.SelectedTab = historyPage; return true; }
+        if (keyData == (Keys.Control | Keys.D6)) { mainTabs.SelectedTab = aboutPage; return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
 }

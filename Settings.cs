@@ -88,6 +88,33 @@ internal static class SettingsStore
         }
     }
 
+    public static bool LoadCheckForUpdates()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppRegistry.KeyPath, writable: false);
+            var value = key?.GetValue("CheckForUpdates");
+            if (value is not null)
+                return ReadInt(value, 1) != 0;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.IO.IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)
+        {
+        }
+        return true;
+    }
+
+    public static void SaveCheckForUpdates(bool enabled)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(AppRegistry.KeyPath);
+            key?.SetValue("CheckForUpdates", enabled ? 1 : 0, RegistryValueKind.DWord);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.IO.IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)
+        {
+        }
+    }
+
     private static int ReadInt(object? value, int fallback)
     {
         try { return value is null ? fallback : Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture); }

@@ -61,9 +61,10 @@ jobs:
             single-file .NET Framework 4.8 app. Verify downloads with
             `Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` (SHA-256).
 
-            Installed copies check GitHub for the latest release on startup and offer
-            to download, verify and install newer versions. Choose No to keep using
-            the current version.
+            Installed copies can check GitHub for the latest release on startup (enabled
+            by default; turn off "Check for updates when the app starts" on the About tab)
+            and offer to download, verify and install newer versions. Choose No to keep
+            using the current version. The About tab can also check on demand.
 
             Inventory is stored inside the EXE in NTFS alternate data streams, so keep
             your inventory-bearing EXE on an NTFS drive and use **Export backup…** for

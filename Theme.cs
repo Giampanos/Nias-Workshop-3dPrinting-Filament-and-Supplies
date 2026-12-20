@@ -60,6 +60,7 @@ internal static class Theme
     public static readonly Font PageTitleFont = new("Segoe UI Semibold", 23F);
     public static readonly Font DialogTitleFont = new("Segoe UI Semibold", 15F);
     public static readonly Font DialogHeadingFont = new("Segoe UI Semibold", 11F);
+    public static readonly Font AboutTitleFont = new("Segoe UI Semibold", 20F);
 
     // Flat rectangular button in the reference style: single-pixel stroke,
     // dark hover, no rounded region.

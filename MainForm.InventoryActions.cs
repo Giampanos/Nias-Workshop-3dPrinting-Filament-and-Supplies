@@ -9,7 +9,7 @@ public sealed partial class MainForm
 {
     private void AddForActiveTab()
     {
-        if (mainTabs.SelectedTab == historyPage) return;
+        if (mainTabs.SelectedTab == historyPage || mainTabs.SelectedTab == aboutPage) return;
         if (mainTabs.SelectedTab == nozzlePage) AddNozzle();
         else if (mainTabs.SelectedTab == shoppingPage) AddShoppingItem();
         else AddSpool();

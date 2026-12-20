@@ -36,7 +36,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="AboutForm.cs" />
+    <Compile Include="AboutInfo.cs" />
     <Compile Include="BackupForm.cs" />
     <Compile Include="Diagnostics.cs" />
     <Compile Include="EmbeddedStore.cs" />
@@ -47,6 +47,7 @@
     <Compile Include="InsightsService.cs" />
     <Compile Include="InventoryOperations.cs" />
     <Compile Include="LabelService.cs" />
+    <Compile Include="MainForm.About.cs" />
     <Compile Include="MainForm.cs" />
     <Compile Include="MainForm.DialogActions.cs" />
     <Compile Include="MainForm.InventoryActions.cs" />

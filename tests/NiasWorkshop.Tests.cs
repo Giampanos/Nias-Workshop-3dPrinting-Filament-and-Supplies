@@ -46,6 +46,7 @@ namespace NiasWorkshop.Tests
             Run("ExportService text, CSV and shopping list", ExportFormats);
             Run("MainForm startup size and window placement clamping", WindowSizing);
             Run("AppInfo version and runtime metadata", AppInfoMetadata);
+            Run("AboutInfo metadata and clipboard summary", AboutInfoMetadata);
             Run("UpdateChecker version compare and release parsing", UpdateCheckerBehavior);
             Run("UpdateInstaller download path and checksum validation", UpdateInstallerValidation);
             Run("UpdateInstaller copy preserves inventory streams", UpdateCopyPreservesStreams);
@@ -1237,9 +1238,9 @@ namespace NiasWorkshop.Tests
 
         private static void AppInfoMetadata()
         {
-            Assert(AppInfo.VersionText().IndexOf("1.4.0", StringComparison.Ordinal) >= 0,
+            Assert(AppInfo.VersionText().IndexOf("1.5.0", StringComparison.Ordinal) >= 0,
                 "Version text should include the app version, got " + AppInfo.VersionText());
-            Assert(AppInfo.ReleaseVersion() == "1.4.0",
+            Assert(AppInfo.ReleaseVersion() == "1.5.0",
                 "Release version should match the assembly informational version, got " + AppInfo.ReleaseVersion());
             Assert(AppInfo.LatestReleaseApiUrl.StartsWith("https://api.github.com/repos/", StringComparison.Ordinal),
                 "Latest release API URL should use api.github.com, got " + AppInfo.LatestReleaseApiUrl);
@@ -1250,6 +1251,36 @@ namespace NiasWorkshop.Tests
             Assert(AppInfo.RuntimeText().IndexOf(".NET Framework 4.8", StringComparison.Ordinal) >= 0,
                 "Runtime text should mention the target framework");
             Assert(!string.IsNullOrWhiteSpace(AppInfo.BuildDateText()), "Build date text should not be blank");
+        }
+
+        private static void AboutInfoMetadata()
+        {
+            Assert(AboutInfo.ProductName == AppInfo.ProductName, "About product name should match AppInfo");
+            Assert(AboutInfo.Author.IndexOf("Giampanos", StringComparison.Ordinal) >= 0, "About author should credit GitHub @Giampanos");
+            Assert(AboutInfo.LicenseName == "MIT License", "About license should be MIT License");
+            Assert(AboutInfo.RepositoryUrl == AppInfo.RepositoryUrl, "About repository URL should match AppInfo");
+            Assert(AboutInfo.ReleasesUrl == AppInfo.RepositoryUrl + "/releases/latest",
+                "About releases URL should point to the latest release page");
+            Assert(AboutInfo.SigningPolicyUrl.EndsWith("/blob/main/CODE_SIGNING_POLICY.md", StringComparison.Ordinal),
+                "About signing policy link should point to CODE_SIGNING_POLICY.md");
+            Assert(AboutInfo.LicenseUrl.EndsWith("/blob/main/LICENSE", StringComparison.Ordinal),
+                "About license link should point to LICENSE");
+            var formatted = AboutInfo.FormatVersion("1.5.0", "1.5.0.0");
+            Assert(formatted.IndexOf("Version 1.5.0", StringComparison.Ordinal) >= 0 &&
+                   formatted.IndexOf("build 1.5.0.0", StringComparison.Ordinal) >= 0,
+                "FormatVersion should include version and build number, got " + formatted);
+            Assert(AboutInfo.FormatSigning(null).IndexOf("Unsigned", StringComparison.OrdinalIgnoreCase) >= 0,
+                "Empty signing subject should describe an unsigned build");
+            Assert(AboutInfo.FormatSigning("CN=Nias Workshop").IndexOf("CN=Nias Workshop", StringComparison.Ordinal) >= 0,
+                "Signed builds should include the certificate subject");
+            var clipboard = AboutInfo.BuildClipboardText("1.5.0", "1.5.0.0", "Unsigned build.");
+            Assert(clipboard.IndexOf(AboutInfo.ProductName, StringComparison.Ordinal) >= 0 &&
+                   clipboard.IndexOf("Version: 1.5.0 (build 1.5.0.0)", StringComparison.Ordinal) >= 0 &&
+                   clipboard.IndexOf("Author: " + AboutInfo.Author, StringComparison.Ordinal) >= 0 &&
+                   clipboard.IndexOf("License: MIT License", StringComparison.Ordinal) >= 0 &&
+                   clipboard.IndexOf("Repository: " + AboutInfo.RepositoryUrl, StringComparison.Ordinal) >= 0 &&
+                   clipboard.IndexOf("Code signing: Unsigned build.", StringComparison.Ordinal) >= 0,
+                "Clipboard summary should contain product, version, author, license, repository and signing details");
         }
 
         private static void UpdateCheckerBehavior()
