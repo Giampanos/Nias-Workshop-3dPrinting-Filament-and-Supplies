@@ -740,32 +740,47 @@ public sealed partial class MainForm : Form
         shoppingPage.Controls.Add(shoppingToolbar);
 
         var historyToolbar = MakePageToolbar();
-        var historyActions = new FlowLayoutPanel
+        var exportHistoryButton = MakeSecondaryButton("Export history CSV", (_, _) => ExportHistoryCsv());
+        exportHistoryButton.Margin = new Padding(0, 0, 8, 8);
+        var printHistoryButton = MakeSecondaryButton("Print history", (_, _) => PrintHistory());
+        printHistoryButton.Margin = new Padding(0, 0, 8, 0);
+        var historyLayout = new TableLayoutPanel
         {
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
+            ColumnCount = 2,
+            RowCount = 2,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
             BackColor = ink
         };
-        var printHistoryButton = MakeSecondaryButton("Print history", (_, _) => PrintHistory());
-        printHistoryButton.Margin = new Padding(0, 0, 0, 8);
-        var exportHistoryButton = MakeSecondaryButton("Export history CSV", (_, _) => ExportHistoryCsv());
-        exportHistoryButton.Margin = Padding.Empty;
-        historyActions.Controls.Add(printHistoryButton);
-        historyActions.Controls.Add(exportHistoryButton);
-        historyToolbar.Controls.Add(historyActions);
-        historyToolbar.Controls.Add(new Label
+        historyLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        historyLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        historyLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        historyLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        historyLayout.Controls.Add(exportHistoryButton, 0, 0);
+        historyLayout.Controls.Add(new Label
         {
-            Text = "Usage history is stored inside this EXE with the inventory and keeps the latest 500 events.",
+            Text = "Exports the latest 500 recorded events to a CSV file you choose.",
             ForeColor = muted,
             Font = Theme.RowDetailFont,
             AutoSize = true,
+            MaximumSize = new Size(430, 0),
             UseMnemonic = false,
-            Margin = new Padding(8, 8, 0, 0)
-        });
+            Margin = new Padding(0, 8, 0, 8)
+        }, 1, 0);
+        historyLayout.Controls.Add(printHistoryButton, 0, 1);
+        historyLayout.Controls.Add(new Label
+        {
+            Text = "Stored inside this EXE with the inventory; keeps the latest 500 events.",
+            ForeColor = muted,
+            Font = Theme.RowDetailFont,
+            AutoSize = true,
+            MaximumSize = new Size(430, 0),
+            UseMnemonic = false,
+            Margin = new Padding(0, 8, 0, 0)
+        }, 1, 1);
+        historyToolbar.Controls.Add(historyLayout);
         historyPage.Controls.Add(historyCards);
         historyPage.Controls.Add(historyToolbar);
         aboutPage.Controls.Add(BuildAboutPage());

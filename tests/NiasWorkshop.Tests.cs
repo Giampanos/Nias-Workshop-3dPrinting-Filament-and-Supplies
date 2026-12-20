@@ -1238,9 +1238,9 @@ namespace NiasWorkshop.Tests
 
         private static void AppInfoMetadata()
         {
-            Assert(AppInfo.VersionText().IndexOf("1.5.2", StringComparison.Ordinal) >= 0,
+            Assert(AppInfo.VersionText().IndexOf("1.5.3", StringComparison.Ordinal) >= 0,
                 "Version text should include the app version, got " + AppInfo.VersionText());
-            Assert(AppInfo.ReleaseVersion() == "1.5.2",
+            Assert(AppInfo.ReleaseVersion() == "1.5.3",
                 "Release version should match the assembly informational version, got " + AppInfo.ReleaseVersion());
             Assert(AppInfo.LatestReleaseApiUrl.StartsWith("https://api.github.com/repos/", StringComparison.Ordinal),
                 "Latest release API URL should use api.github.com, got " + AppInfo.LatestReleaseApiUrl);
@@ -1265,17 +1265,17 @@ namespace NiasWorkshop.Tests
                 "About signing policy link should point to CODE_SIGNING_POLICY.md");
             Assert(AboutInfo.LicenseUrl.EndsWith("/blob/main/LICENSE", StringComparison.Ordinal),
                 "About license link should point to LICENSE");
-            var formatted = AboutInfo.FormatVersion("1.5.2", "1.5.2.0");
-            Assert(formatted.IndexOf("Version 1.5.2", StringComparison.Ordinal) >= 0 &&
-                   formatted.IndexOf("build 1.5.2.0", StringComparison.Ordinal) >= 0,
+            var formatted = AboutInfo.FormatVersion("1.5.3", "1.5.3.0");
+            Assert(formatted.IndexOf("Version 1.5.3", StringComparison.Ordinal) >= 0 &&
+                   formatted.IndexOf("build 1.5.3.0", StringComparison.Ordinal) >= 0,
                 "FormatVersion should include version and build number, got " + formatted);
             Assert(AboutInfo.FormatSigning(null).IndexOf("Unsigned", StringComparison.OrdinalIgnoreCase) >= 0,
                 "Empty signing subject should describe an unsigned build");
             Assert(AboutInfo.FormatSigning("CN=Nias Workshop").IndexOf("CN=Nias Workshop", StringComparison.Ordinal) >= 0,
                 "Signed builds should include the certificate subject");
-            var clipboard = AboutInfo.BuildClipboardText("1.5.2", "1.5.2.0", "Unsigned build.");
+            var clipboard = AboutInfo.BuildClipboardText("1.5.3", "1.5.3.0", "Unsigned build.");
             Assert(clipboard.IndexOf(AboutInfo.ProductName, StringComparison.Ordinal) >= 0 &&
-                   clipboard.IndexOf("Version: 1.5.2 (build 1.5.2.0)", StringComparison.Ordinal) >= 0 &&
+                   clipboard.IndexOf("Version: 1.5.3 (build 1.5.3.0)", StringComparison.Ordinal) >= 0 &&
                    clipboard.IndexOf("Author: " + AboutInfo.Author, StringComparison.Ordinal) >= 0 &&
                    clipboard.IndexOf("License: MIT License", StringComparison.Ordinal) >= 0 &&
                    clipboard.IndexOf("Repository: " + AboutInfo.RepositoryUrl, StringComparison.Ordinal) >= 0 &&

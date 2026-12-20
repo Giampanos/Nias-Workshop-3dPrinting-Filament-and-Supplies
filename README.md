@@ -1,7 +1,7 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
-[![Latest release](https://img.shields.io/badge/release-v1.5.2-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.5.3-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 [![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/actions)
@@ -11,7 +11,7 @@ nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
 alerts, usage history and run-out forecasts, and produces plain-text, CSV and
 printable lists — all from one single-file executable.
 
-Version **1.5.2**. No installer, no telemetry and no sidecar data files:
+Version **1.5.3**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source) branch.
@@ -30,7 +30,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 *Overview: filament and nozzle stock together, with export, print, backup and settings actions.*
 
-![History page showing Print history and Export history CSV stacked above lifetime filament used, spend history, monthly usage, usage by brand and projected run-out](screenshots/history.png)
+![History page showing Export history CSV above Print history, each with an explanatory note, above lifetime filament used, spend history, monthly usage, usage by brand and projected run-out](screenshots/history.png)
 
 *History: usage and spend insights stored inside the EXE with the inventory.*
 
@@ -288,9 +288,9 @@ saved.
 - Events are recorded for filament use, finished spools, purchases,
   filament/nozzle/shopping add-edit-delete and backup restores/imports. The
   event log keeps the latest 500 events inside the inventory snapshot.
-- **Print history** and **Export history CSV** are stacked above the History
-  insights and use the same event log; printouts include a page-number/date
-  footer.
+- **Export history CSV** sits above **Print history** with the same button style;
+  each has a short explanatory note. Both use the same event log, and printouts
+  include a page-number/date footer.
 
 ## Undo, backups and recovery
 
@@ -473,7 +473,7 @@ to the `source` branch, pull requests and manual dispatches:
    workflow artifacts.
 
 Tag-based releases use `.github/workflows/release.yml`: pushing a tag such as
-`v1.5.2` verifies the tag matches the version in `Program.cs`, runs the tests,
+`v1.5.3` verifies the tag matches the version in `Program.cs`, runs the tests,
 builds the EXE, optionally signs it when repository secrets
 `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are configured, and
 creates a GitHub Release with the built
