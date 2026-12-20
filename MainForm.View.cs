@@ -463,7 +463,7 @@ public sealed partial class MainForm
         {
             var export = new Button
             {
-                Text = "Export backup…",
+                Text = "Export backup",
                 Size = new Size(P(140), P(32)),
                 Location = new Point(row.Width - P(158), P(18)),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,

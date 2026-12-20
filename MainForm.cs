@@ -24,8 +24,6 @@ public sealed partial class MainForm : Form
     private readonly FlowLayoutPanel filterBar = new();
     private readonly Panel filterHost = new();
     private readonly Label footerMeta = new();
-    private Button? primaryButton;
-    private Action? primaryAction;
     private Label? pageTitleLabel;
     private Label? pageSubtitleLabel;
     private RowStyle? filterRowStyle;
@@ -335,7 +333,7 @@ public sealed partial class MainForm : Form
             $"Nias Workshop last saw inventory at:\n{remembered.LastPath}\n({summary})\n\n" +
             backupLine + "\n\n" +
             "If you copied or replaced this EXE, Windows may have left its inventory data streams behind. " +
-            "Open the original EXE from that location, or use Import backup… on the Overview tab to restore a backup file you exported earlier.\n\n" +
+            "Open the original EXE from that location, or use Import backups on the Overview tab to restore a backup file you exported earlier.\n\n" +
             "If this is a new empty inventory, you can ignore this message.",
             "Inventory data not found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
@@ -479,18 +477,6 @@ public sealed partial class MainForm : Form
             Location = new Point(26, 84), ForeColor = muted, BackColor = ink, Font = Theme.BodyFont
         };
         header.Controls.AddRange([eyebrow, pageTitleLabel, pageSubtitleLabel]);
-        primaryButton = MakePrimaryButton("", (_, _) => primaryAction?.Invoke());
-        primaryButton.Size = new Size(180, 42);
-        primaryButton.Location = new Point(600, 34);
-        header.Controls.Add(primaryButton);
-        primaryButton.BringToFront();
-        void PositionPrimaryButton()
-        {
-            if (primaryButton is null) return;
-            primaryButton.Left = Math.Max(S(25), header.ClientSize.Width - primaryButton.Width - S(25));
-            primaryButton.Top = S(34);
-        }
-        header.Resize += (_, _) => PositionPrimaryButton();
 
         // Filter row: shared search/sort/stock filter under the header.
         filterHost.Dock = DockStyle.Fill;
@@ -661,65 +647,39 @@ public sealed partial class MainForm : Form
             }
 
             var page = mainTabs.SelectedTab;
-            string titleText, subtitleText, actionText;
-            Action action;
+            string titleText, subtitleText;
             if (page == nozzlePage)
             {
                 titleText = "Nozzle inventory";
                 subtitleText = "Keep printer brands, systems, diameters, materials, and quantities in one place.";
-                actionText = "＋  Add nozzle";
-                action = () => AddNozzle();
             }
             else if (page == overviewPage)
             {
                 titleText = "Inventory overview";
                 subtitleText = "Every spool and nozzle at a glance, with export, print, backup, and settings tools.";
-                actionText = "Export backup…";
-                action = () => ExportBackupFile();
             }
             else if (page == shoppingPage)
             {
                 titleText = "Shopping list";
                 subtitleText = "Plan purchases, estimate costs, and mark items as bought when they arrive.";
-                actionText = "＋  Add shopping item";
-                action = () => AddShoppingItem();
             }
             else if (page == historyPage)
             {
                 titleText = "Usage history";
                 subtitleText = "Lifetime filament used, spend, monthly usage, and the latest 500 recorded events.";
-                actionText = "Export history CSV";
-                action = () => ExportHistoryCsv();
             }
             else if (page == aboutPage)
             {
                 titleText = "About";
                 subtitleText = "Application information, credits, updates, and project links.";
-                actionText = "";
-                action = () => { };
             }
             else
             {
                 titleText = "Filament inventory";
                 subtitleText = "Track spools, remaining grams, low-stock levels, and projected run-out dates.";
-                actionText = "＋  Add filament";
-                action = () => AddSpool();
             }
             if (pageTitleLabel is not null) pageTitleLabel.Text = titleText;
             if (pageSubtitleLabel is not null) pageSubtitleLabel.Text = subtitleText;
-            primaryAction = action;
-            if (primaryButton is not null)
-            {
-                var showPrimary = page != aboutPage;
-                primaryButton.Visible = showPrimary;
-                if (showPrimary)
-                {
-                    primaryButton.Text = actionText;
-                    primaryButton.AccessibleName = CleanButtonText(actionText);
-                    primaryButton.Width = Math.Max(S(178), TextRenderer.MeasureText(actionText, Theme.ButtonFont).Width + S(48));
-                    PositionPrimaryButton();
-                }
-            }
             UpdateFilterBar();
             if (page == aboutPage) LayoutAboutPage();
         }
@@ -740,9 +700,17 @@ public sealed partial class MainForm : Form
         SetupCards(shoppingCards);
         SetupCards(historyCards);
 
-        // Filament and Nozzles use the header primary action; the list fills below it.
+        // Primary add actions sit directly above each list's section heading;
+        // the cards fill the remaining page area below.
+        var filamentToolbar = MakePageToolbar();
+        filamentToolbar.Controls.Add(MakePrimaryButton("＋  Add filament", (_, _) => AddSpool()));
         filamentPage.Controls.Add(filamentCards);
+        filamentPage.Controls.Add(filamentToolbar);
+
+        var nozzleToolbar = MakePageToolbar();
+        nozzleToolbar.Controls.Add(MakePrimaryButton("＋  Add nozzle", (_, _) => AddNozzle()));
         nozzlePage.Controls.Add(nozzleCards);
+        nozzlePage.Controls.Add(nozzleToolbar);
 
         var overviewToolbar = MakePageToolbar();
         overviewToolbar.Controls.Add(MakeSecondaryButton("Export list", (_, _) => ExportOverviewList()));
@@ -752,7 +720,8 @@ public sealed partial class MainForm : Form
         overviewToolbar.Controls.Add(MakeSecondaryButton("Print list", (_, _) => PrintInventoryList()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Print labels", (_, _) => PrintSpoolLabels()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Backups…", (_, _) => OpenBackups()));
-        overviewToolbar.Controls.Add(MakeSecondaryButton("Import backup…", (_, _) => ImportBackupFile()));
+        overviewToolbar.Controls.Add(MakeSecondaryButton("Import backups", (_, _) => ImportBackupFile()));
+        overviewToolbar.Controls.Add(MakeSecondaryButton("Export backup", (_, _) => ExportBackupFile()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Add low-stock to list", (_, _) => AddLowStockToShoppingList()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Settings…", (_, _) => OpenSettings()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("About", (_, _) => OpenAbout()));
@@ -766,11 +735,30 @@ public sealed partial class MainForm : Form
         var clearShoppingButton = MakeSecondaryButton("Clear all", (_, _) => ClearShoppingList());
         clearShoppingButton.ForeColor = Theme.Danger;
         shoppingToolbar.Controls.Add(clearShoppingButton);
+        var shoppingActionToolbar = MakePageToolbar();
+        shoppingActionToolbar.Controls.Add(MakePrimaryButton("＋  Add shopping item", (_, _) => AddShoppingItem()));
         shoppingPage.Controls.Add(shoppingCards);
+        shoppingPage.Controls.Add(shoppingActionToolbar);
         shoppingPage.Controls.Add(shoppingToolbar);
 
         var historyToolbar = MakePageToolbar();
-        historyToolbar.Controls.Add(MakeSecondaryButton("Print history", (_, _) => PrintHistory()));
+        var historyActions = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            BackColor = ink
+        };
+        var printHistoryButton = MakeSecondaryButton("Print history", (_, _) => PrintHistory());
+        printHistoryButton.Margin = new Padding(0, 0, 0, 8);
+        var exportHistoryButton = MakeSecondaryButton("Export history CSV", (_, _) => ExportHistoryCsv());
+        exportHistoryButton.Margin = Padding.Empty;
+        historyActions.Controls.Add(printHistoryButton);
+        historyActions.Controls.Add(exportHistoryButton);
+        historyToolbar.Controls.Add(historyActions);
         historyToolbar.Controls.Add(new Label
         {
             Text = "Usage history is stored inside this EXE with the inventory and keeps the latest 500 events.",
@@ -778,7 +766,7 @@ public sealed partial class MainForm : Form
             Font = Theme.RowDetailFont,
             AutoSize = true,
             UseMnemonic = false,
-            Margin = new Padding(4, 8, 0, 0)
+            Margin = new Padding(8, 8, 0, 0)
         });
         historyPage.Controls.Add(historyCards);
         historyPage.Controls.Add(historyToolbar);
@@ -845,10 +833,11 @@ public sealed partial class MainForm : Form
     private Button MakePrimaryButton(string text, EventHandler click)
     {
         var button = Theme.MakePrimaryButton(text, click);
-        button.AutoSize = false;
-        button.Height = 42;
-        button.Width = 180;
-        button.Padding = new Padding(8, 0, 8, 0);
+        button.AutoSize = true;
+        button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        button.MinimumSize = new Size(180, 42);
+        button.Padding = new Padding(14, 0, 14, 0);
+        button.Margin = new Padding(0, 0, 8, 0);
         button.AccessibleName = CleanButtonText(text);
         AddFocusCue(button);
         return button;
@@ -874,8 +863,8 @@ public sealed partial class MainForm : Form
         return button;
     }
 
-    // Wrapping action row used at the top of the Overview, Shopping and
-    // History pages. It grows downwards when the window is narrow.
+    // Wrapping action row used at the top of the Filament, Nozzles, Overview,
+    // Shopping and History pages. It grows downwards when the window is narrow.
     private FlowLayoutPanel MakePageToolbar() => new()
     {
         Dock = DockStyle.Top,

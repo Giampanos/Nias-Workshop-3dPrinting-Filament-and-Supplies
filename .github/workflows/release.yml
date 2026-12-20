@@ -67,7 +67,7 @@ jobs:
             using the current version. The About tab can also check on demand.
 
             Inventory is stored inside the EXE in NTFS alternate data streams, so keep
-            your inventory-bearing EXE on an NTFS drive and use **Export backup…** for
+            your inventory-bearing EXE on an NTFS drive and use **Export backup** for
             restorable manual backups.
           files: |
             dist/Nias Workshop 3dPrinting Filament and Supplies.exe
