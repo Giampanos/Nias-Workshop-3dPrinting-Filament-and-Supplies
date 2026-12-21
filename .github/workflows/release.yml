@@ -61,6 +61,11 @@ jobs:
             single-file .NET Framework 4.8 app. Verify downloads with
             `Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` (SHA-256).
 
+            Code signing: Official releases use free code signing provided by
+            SignPath.io, certificate by SignPath Foundation. While SignPath
+            Foundation onboarding is in progress, verify downloads with the
+            attached `.sha256` checksum.
+
             Installed copies can check GitHub for the latest release on startup (enabled
             by default; turn off "Check for updates when the app starts" on the About tab)
             and offer to download, verify and install newer versions. Choose No to keep
