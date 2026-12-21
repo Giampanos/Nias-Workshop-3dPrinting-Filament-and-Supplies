@@ -154,17 +154,27 @@ needed. Verify downloads with the
 `Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` checksum attached
 to the same release.
 
+**Code signing:** Nias Workshop uses free code signing provided by
+[SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org), for official release builds.
+SignPath Foundation onboarding is in progress; until it completes, released
+executables are unsigned, so verify downloads with the attached
+`Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` checksum and see
+the [Code signing policy](CODE_SIGNING_POLICY.md).
+
 ## Code signing policy
 
-Official release builds are currently unsigned because no code-signing
-certificate is configured; Windows may show an unknown publisher or SmartScreen
-warning. Release downloads can be verified with the attached
-`Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` checksum. Optional
-Authenticode signing runs when
-repository signing secrets are configured. See
-[CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for what gets signed, the
-build and signing process, team roles (author, reviewer, approver), and
-privacy details.
+Official release builds are produced by GitHub Actions and are being onboarded
+to free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org). Free code signing
+provided by SignPath.io, certificate by SignPath Foundation. Until SignPath
+signing is enabled, official release builds are unsigned and Windows may show
+an unknown publisher or SmartScreen warning; release downloads can be verified
+with the attached `Nias Workshop 3dPrinting Filament and Supplies.exe.sha256`
+checksum. Optional Authenticode signing runs when repository signing secrets
+are configured. See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for what
+gets signed, the build and signing process, team roles (author, reviewer,
+approver), and privacy details.
 
 ## Requirements
 
@@ -541,7 +551,7 @@ tests\                  Test harness, PowerShell test runner and EXE smoke test
 Nias Workshop 3dPrinting Filament and Supplies.exe     Packaged EXE copy kept in the repository
 RESEARCH.md             Offline filament/nozzle catalog research, compatibility table and sources
 LICENSE                 MIT License
-CODE_SIGNING_POLICY.md  Code signing status, process, roles and privacy statement
+CODE_SIGNING_POLICY.md  Code signing status, SignPath Foundation policy, process, roles and privacy statement
 ```
 
 ## Limitations
@@ -564,9 +574,10 @@ CODE_SIGNING_POLICY.md  Code signing status, process, roles and privacy statemen
   versions. If the folder containing the EXE is not writable (for example
   `Program Files` without elevation) or GitHub is unreachable, the app keeps
   running on the current version; download a new release manually in that case.
-- **Unsigned by default.** Local builds are unsigned unless you configure
-  `NIAS_SIGN_CERT`; Windows SmartScreen may warn when downloading an unsigned
-  build.
+- **Signing in progress.** SignPath Foundation onboarding is in progress for
+  official releases; until it completes, release builds and local builds are
+  unsigned unless you configure `NIAS_SIGN_CERT`, and Windows SmartScreen may
+  warn. Verify release downloads with the attached `.sha256` checksum.
 - Forecasts and low-stock alerts are estimates based on recorded usage and the
   configured thresholds. Saves can conflict when two copies edit the same
   inventory; the app asks which side to keep rather than merging automatically.
