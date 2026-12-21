@@ -6,16 +6,21 @@ repository's source code on a GitHub-hosted Windows runner.
 
 ## Signing status
 
-No code-signing certificate is currently configured for official release
-builds, so release executables are unsigned and Windows may show an unknown
-publisher or a SmartScreen warning. Downloads can still be verified with the
+**Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).**
+
+Nias Workshop's SignPath Foundation onboarding is in progress. No SignPath
+signing configuration is active in the release workflow yet, so current release
+executables are unsigned and Windows may show an unknown publisher or a
+SmartScreen warning. Downloads can still be verified with the
 `Nias Workshop 3dPrinting Filament and Supplies.exe.sha256` checksum attached
 to every GitHub Release.
 
-Optional Authenticode signing is supported by the release workflow. When the
-repository secrets `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are
-configured, the certificate is written to a temporary file on the GitHub-hosted
-runner, used by `build.ps1` with `signtool.exe`, and deleted after the build.
+Optional local Authenticode signing is also supported by the release workflow.
+When the repository secrets `NIAS_SIGN_CERT_BASE64` and
+`NIAS_SIGN_CERT_PASSWORD` are configured, the certificate is written to a
+temporary file on the GitHub-hosted runner, used by `build.ps1` with
+`signtool.exe`, and deleted after the build.
 
 ## What gets signed
 
@@ -43,8 +48,11 @@ downloaded executable matches the artifact produced by the release workflow.
   (Roslyn `csc.exe` for .NET Framework 4.8) after running the 52-test harness
   with `tests\run-tests.ps1` and runs `tests\smoke-test.ps1` against the built
   EXE.
-- When signing secrets are present, the release workflow passes the `.pfx`
-  certificate and password to `build.ps1` for Authenticode signing after
+- When SignPath signing is enabled, official release executables built by this
+  workflow will be submitted to SignPath.io for signing, with manual approval
+  for every release. SignPath Foundation is the publisher in the certificate.
+- When local signing secrets are present, the release workflow passes the
+  `.pfx` certificate and password to `build.ps1` for Authenticode signing after
   compilation. The `.sha256` checksum is generated after signing.
 - No private signing key is stored in this repository or in committed CI
   configuration.
@@ -52,7 +60,7 @@ downloaded executable matches the artifact produced by the release workflow.
 ## Team roles
 
 This is a single-maintainer project. All maintainers use multi-factor
-authentication (MFA) for GitHub access.
+authentication (MFA) for GitHub access, and SignPath access must also use MFA.
 
 - **Authors** (trusted to modify the source code without additional reviews):
   [@Giampanos](https://github.com/Giampanos) (repository owner and sole
