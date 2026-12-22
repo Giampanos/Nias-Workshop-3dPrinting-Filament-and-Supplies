@@ -715,8 +715,6 @@ public sealed partial class MainForm : Form
         var overviewToolbar = MakePageToolbar();
         overviewToolbar.Controls.Add(MakeSecondaryButton("Export list", (_, _) => ExportOverviewList()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Export CSV", (_, _) => ExportOverviewCsv()));
-        overviewToolbar.Controls.Add(MakeSecondaryButton("Import CSV…", (_, _) => ImportCsvFile()));
-        overviewToolbar.Controls.Add(MakeSecondaryButton("CSV template…", (_, _) => ExportCsvTemplate()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Print list", (_, _) => PrintInventoryList()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Print labels", (_, _) => PrintSpoolLabels()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Backups…", (_, _) => OpenBackups()));
@@ -724,7 +722,6 @@ public sealed partial class MainForm : Form
         overviewToolbar.Controls.Add(MakeSecondaryButton("Export backup", (_, _) => ExportBackupFile()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Add low-stock to list", (_, _) => AddLowStockToShoppingList()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Settings…", (_, _) => OpenSettings()));
-        overviewToolbar.Controls.Add(MakeSecondaryButton("About", (_, _) => OpenAbout()));
         overviewPage.Controls.Add(overviewList);
         overviewPage.Controls.Add(overviewToolbar);
 

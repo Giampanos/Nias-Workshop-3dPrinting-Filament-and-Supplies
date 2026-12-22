@@ -13,8 +13,8 @@ internal static class ExportService
 
     public static string BuildInventoryText(InventoryData data, DateTime exportedAt)
     {
-        var spools = data.Spools.Where(s => s.Quantity > 0).OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList();
-        var nozzles = data.Nozzles.Where(n => n.Quantity > 0).OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter).ToList();
+        var spools = data.Spools.OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList();
+        var nozzles = data.Nozzles.OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter).ToList();
         const string programName = "Nias Workshop 3D Printing Filament & Supplies";
         var report = new StringBuilder();
         report.AppendLine(programName);
@@ -44,7 +44,9 @@ internal static class ExportService
         foreach (var nozzle in nozzles)
         {
             report.AppendLine($"  {nozzle.PrinterBrand} · {nozzle.System}");
-            report.AppendLine($"    {nozzle.Diameter} · {nozzle.Material} · Qty: {nozzle.Quantity}");
+            var nozzleDetails = $"{nozzle.Diameter} · {nozzle.Material} · Qty: {nozzle.Quantity}";
+            if (nozzle.Quantity <= 0) nozzleDetails += " · Empty / used up";
+            report.AppendLine($"    {nozzleDetails}");
             if (nozzle.PricePerUnit > 0)
                 report.AppendLine($"    Price: {nozzle.PricePerUnit:0.00} each · Value: {nozzle.PricePerUnit * nozzle.Quantity:0.00}");
             if (!string.IsNullOrWhiteSpace(nozzle.Notes)) report.AppendLine($"    Notes: {nozzle.Notes}");

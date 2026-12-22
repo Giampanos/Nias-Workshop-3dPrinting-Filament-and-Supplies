@@ -26,7 +26,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 *Nozzles: spare nozzle stock with quantities and quick actions, with **Add nozzle** above the list.*
 
-![Overview page showing the full inventory with filament rows, nozzle rows and a toolbar of export, print, backup and settings buttons, with Export backup next to Import backups](screenshots/overview.png)
+![Overview page showing the full inventory with filament rows, nozzle rows and a toolbar starting with Export list before Export CSV, followed by print, backup, low-stock and settings buttons, with Export backup next to Import backups](screenshots/overview.png)
 
 *Overview: filament and nozzle stock together, with export, print, backup and settings actions.*
 
@@ -100,8 +100,8 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
   updates are verified with the release's SHA-256 digest, installed in place
   (keeping the inventory NTFS streams) and restart the app. The About tab can
   also check on demand and show the download button when an update is found.
-- **Bulk CSV import** with template, plus text, CSV, shopping-list CSV and
-  history CSV exports, printable lists, history and per-spool labels.
+- Text, CSV, shopping-list CSV and history CSV exports, printable lists,
+  history and per-spool labels.
 - **Accessibility:** Per-Monitor V2 DPI awareness, DPI-scaled layout,
   high-contrast support, screen-reader names and visible focus cues.
 - **Branding:** the blue filament-spool logo is used everywhere — the `.exe`
@@ -188,8 +188,7 @@ approver), and privacy details.
 1. Put `Nias Workshop 3dPrinting Filament and Supplies.exe` in a normal folder
    on an NTFS drive and run it.
 2. Open the **Filament** tab and choose **＋ Add filament** above the FILAMENT
-   heading to add a spool, or use **Import CSV…** on the Overview tab for bulk
-   entry.
+   heading to add a spool.
 3. On the **Nozzles** tab, choose **＋ Add nozzle** above NOZZLES for spare nozzles.
 4. Record filament use with **Use…** on a spool row, finish a spool with
    **Finish spool**, or pick a tab's button to add and edit stock.
@@ -315,7 +314,7 @@ saved.
 
 - **Undo** covers all inventory and shopping-list changes — add, edit or delete
   filament/nozzle/shopping items, quantity changes, clear shopping list, mark
-  purchased, use grams, finish spool, add low-stock items, import CSV, and
+  purchased, use grams, finish spool, add low-stock items, and
   restore/import backup — up to 20 steps per session.
 - Automatic rotating backups (10 slots) are taken before each save.
 - **Backup reminder** appears on the Overview tab when the last manual export
@@ -329,12 +328,11 @@ saved.
   to the intact stream; missing streams with built-in backups offer restore at
   startup.
 
-## Import, export and printing
+## Export and printing
 
-- **Export list** writes a readable text inventory; **Export CSV** writes
-  filament/nozzle rows in the same format used by **Import CSV…**, which can
-  also export a CSV template. Quoted CSV fields are parsed and duplicates are
-  merged.
+- **Export list** writes a readable text inventory of the whole list,
+  including empty/used-up spools and nozzles; **Export CSV** writes all
+  filament/nozzle rows in the same format.
 - **Shopping list CSV** and **History CSV** export their respective data.
 - **Print list**, **Print labels** and **Print history** open a print preview
   with a page-number/date footer.
@@ -513,7 +511,7 @@ EmbeddedStore.cs        EXE alternate-data-stream store, backup ring/file format
 InventoryOperations.cs  Purchase conversion, duplicate merge, low-stock-to-list, sorting, backups
 HistoryOperations.cs    Bounded history event log and monthly/insight aggregations
 InsightsService.cs      Run-out forecasts, usage by brand and cost per gram
-ImportService.cs        Quoted CSV parsing and import template
+ImportService.cs        Quoted CSV parsing for inventory CSV files
 ExportService.cs        Text/CSV inventory, shopping-list and history export formatting
 LabelService.cs         Printable per-spool label text
 ViewLogic.cs            UI-free per-tab filtering, sorting and empty-state text

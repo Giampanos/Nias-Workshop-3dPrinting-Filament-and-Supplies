@@ -1188,7 +1188,8 @@ namespace NiasWorkshop.Tests
 
             var text = ExportService.BuildInventoryText(data, new DateTime(2026, 12, 15, 12, 0, 0));
             Assert(text.IndexOf("ExportBrand", StringComparison.Ordinal) >= 0, "Text export should include in-stock filament");
-            Assert(text.IndexOf("EmptyBrand", StringComparison.Ordinal) < 0, "Text export should exclude empty filament");
+            Assert(text.IndexOf("EmptyBrand", StringComparison.Ordinal) >= 0, "Text export should include empty filament");
+            Assert(text.IndexOf("Empty / used up", StringComparison.Ordinal) >= 0, "Text export should mark empty filament");
             Assert(text.IndexOf("TOTAL INVENTORY VALUE", StringComparison.Ordinal) >= 0, "Text export should include total value");
             var expectedRemainingValue = 29.40m.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture);
             Assert(text.IndexOf("Remaining value: " + expectedRemainingValue, StringComparison.Ordinal) >= 0,

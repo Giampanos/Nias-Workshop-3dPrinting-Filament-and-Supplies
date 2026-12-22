@@ -15,19 +15,9 @@ internal sealed class CsvImportResult
     public int RowCount => Spools.Count + Nozzles.Count;
 }
 
-// Bulk entry from the same CSV format the app exports, so a spreadsheet can be
-// used to prepare inventory and then be appended/merged in one step.
+// CSV parsing for the same format the app exports.
 internal static class ImportService
 {
-    public static string BuildTemplate()
-    {
-        var report = new StringBuilder();
-        report.AppendLine(ExportService.InventoryCsvHeader);
-        report.AppendLine("Filament,Bambu Lab,PLA Basic,Black,1.75 mm,,1000,2,400;1000,400,1400,21.99,39.98,Shelf A");
-        report.AppendLine("Nozzle,Bambu Lab,A1,,0.4 mm,Brass,,2,,,,9.50,19.00,Drawer 2");
-        return report.ToString();
-    }
-
     public static CsvImportResult Parse(string text)
     {
         var result = new CsvImportResult();

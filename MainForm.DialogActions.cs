@@ -28,11 +28,6 @@ public sealed partial class MainForm
         UpdateStatus("●  LOW-STOCK SETTINGS SAVED");
     }
 
-    private void OpenAbout()
-    {
-        mainTabs.SelectedTab = aboutPage;
-    }
-
     private void ExportBackupFile()
     {
         using var dialog = new SaveFileDialog
@@ -142,7 +137,7 @@ public sealed partial class MainForm
     }
 
     private bool HasInventoryToExport() =>
-        data.Spools.Any(s => s.Quantity > 0) || data.Nozzles.Any(n => n.Quantity > 0);
+        data.Spools.Count > 0 || data.Nozzles.Count > 0;
 
     private void ExportOverviewList()
     {
@@ -280,126 +275,6 @@ public sealed partial class MainForm
         }
         var body = ExportService.BuildShoppingListText(data, DateTime.Now);
         PrintService.PrintText(this, "Nias Workshop shopping list", "Nias Workshop — Shopping list", body);
-    }
-
-    private void ExportCsvTemplate()
-    {
-        using var dialog = new SaveFileDialog
-        {
-            Title = "Save CSV import template",
-            Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
-            DefaultExt = "csv",
-            AddExtension = true,
-            OverwritePrompt = true,
-            FileName = "NiasWorkshop-import-template.csv",
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
-        };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        try
-        {
-            File.WriteAllText(dialog.FileName, ImportService.BuildTemplate(), new UTF8Encoding(true));
-        }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
-        {
-            MessageBox.Show(this, "Could not write the CSV template.\n\n" + ex.Message, "CSV template",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
-        }
-        MessageBox.Show(this,
-            "Template saved to:\n\n" + dialog.FileName +
-            "\n\nEdit it in a spreadsheet, then use Import CSV… on the Overview tab.",
-            "CSV template", MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
-
-    private void ImportCsvFile()
-    {
-        using var dialog = new OpenFileDialog
-        {
-            Title = "Import inventory CSV",
-            Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
-            CheckFileExists = true,
-            Multiselect = false,
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
-        };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-
-        CsvImportResult parsed;
-        try
-        {
-            parsed = ImportService.Parse(File.ReadAllText(dialog.FileName));
-        }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
-        {
-            MessageBox.Show(this, "Could not read the CSV file.\n\n" + ex.Message, "Import CSV",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
-        }
-        if (parsed.RowCount == 0)
-        {
-            var details = parsed.Errors.Count > 0 ? string.Join("\n", parsed.Errors.Take(10)) : "No rows were found.";
-            MessageBox.Show(this, "Nothing could be imported.\n\n" + details, "Import CSV",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-
-        var skipped = parsed.Errors.Count > 0
-            ? $"\n\n{parsed.Errors.Count} row{(parsed.Errors.Count == 1 ? " was" : "s were")} skipped:\n" + string.Join("\n", parsed.Errors.Take(8))
-            : "";
-        if (MessageBox.Show(this,
-                $"Import {parsed.Spools.Count} filament and {parsed.Nozzles.Count} nozzle rows from “{Path.GetFileName(dialog.FileName)}”?\n\n" +
-                "Rows matching existing entries are merged into them; everything else is added." + skipped,
-                "Import CSV", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
-                MessageBoxDefaultButton.Button1) != DialogResult.Yes) return;
-
-        PushUndo("import CSV");
-        var previous = data;
-        data = EmbeddedStore.Clone(data);
-        var added = 0;
-        var merged = 0;
-        foreach (var spool in parsed.Spools)
-        {
-            var duplicate = InventoryOperations.FindDuplicateSpool(data, spool);
-            if (duplicate is null)
-            {
-                data.Spools.Add(spool);
-                added++;
-            }
-            else
-            {
-                InventoryOperations.MergeSpool(duplicate, spool);
-                merged++;
-            }
-        }
-        foreach (var nozzle in parsed.Nozzles)
-        {
-            var duplicate = InventoryOperations.FindDuplicateNozzle(data, nozzle);
-            if (duplicate is null)
-            {
-                data.Nozzles.Add(nozzle);
-                added++;
-            }
-            else
-            {
-                InventoryOperations.MergeNozzle(duplicate, nozzle);
-                merged++;
-            }
-        }
-        HistoryOperations.RecordChange(data, "Import", "Inventory",
-            $"Imported CSV: {added} new, {merged} merged", Path.GetFileName(dialog.FileName));
-        if (!SaveDataOnly())
-        {
-            data = previous;
-            undoStack.RemoveAt(undoStack.Count - 1);
-            UpdateUndoButton();
-            return;
-        }
-        RefreshViews();
-        UpdateUndoButton();
-        UpdateStatus("●  CSV IMPORTED");
-        MessageBox.Show(this,
-            $"Import finished: {added} new entr{(added == 1 ? "y" : "ies")} added, {merged} merged." +
-            skipped + "\n\nUse Undo if this was not what you expected.",
-            "Import CSV", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void ExportHistoryCsv()
