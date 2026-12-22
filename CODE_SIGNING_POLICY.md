@@ -45,7 +45,7 @@ downloaded executable matches the artifact produced by the release workflow.
   [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source)
   branch.
 - GitHub Actions compiles the application with `build.ps1 -NoDesktopCopy`
-  (Roslyn `csc.exe` for .NET Framework 4.8) after running the 52-test harness
+  (Roslyn `csc.exe` for .NET Framework 4.8) after running the 59-test harness
   with `tests\run-tests.ps1` and runs `tests\smoke-test.ps1` against the built
   EXE.
 - When SignPath signing is enabled, official release executables built by this

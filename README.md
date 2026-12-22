@@ -1,17 +1,18 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
-[![Latest release](https://img.shields.io/badge/release-v1.5.5-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.6.0-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 [![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/actions)
 
-A small, portable Windows desktop app for tracking 3D-printing filament, spare
-nozzles and a shopping list. It keeps per-spool remaining grams, low-stock
-alerts, usage history and run-out forecasts, and produces plain-text, CSV and
-printable lists — all from one single-file executable.
+A small, portable Windows desktop app for tracking 3D-printing filament, SLA
+resin bottles, spare nozzles and a shopping list. It keeps per-spool and
+per-bottle remaining grams, low-stock alerts, usage history and run-out
+forecasts, and produces plain-text, CSV and printable lists — all from one
+single-file executable.
 
-Version **1.5.5**. No installer, no telemetry and no sidecar data files:
+Version **1.6.0**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source) branch.
@@ -22,21 +23,25 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 *Filament: per-spool remaining grams, low-stock warnings, run-out forecasts and quick actions, with **Add filament** above the list.*
 
+![Resin inventory page in a dark sidebar-and-workspace layout showing SLA resin bottles with remaining percentages, low-stock markers, run-out forecasts, and Use, Finish bottle, Edit and Delete controls, with the Add resin button above the RESIN heading](screenshots/resin-inventory.png)
+
+*Resin: SLA resin bottles with remaining grams, low-stock warnings, run-out forecasts and quick actions, with **Add resin** above the list.*
+
 ![Nozzle inventory page in a dark sidebar-and-workspace layout showing spare nozzles with quantities and Edit and Delete controls, with the Add nozzle button above the NOZZLES heading](screenshots/nozzles.png)
 
 *Nozzles: spare nozzle stock with quantities and quick actions, with **Add nozzle** above the list.*
 
-![Overview page showing the full inventory with filament rows, nozzle rows and a toolbar starting with Export list before Export CSV, followed by print, backup, low-stock and settings buttons, with Export backup next to Import backups](screenshots/overview.png)
+![Overview page showing filament rows and resin rows with low-stock markers, remaining percentages, forecasts and Use, Finish, Edit and Delete controls, above a toolbar starting with Export list before Export CSV, followed by print, backup, low-stock and settings buttons, with Export backup next to Import backups](screenshots/overview.png)
 
-*Overview: filament and nozzle stock together, with export, print, backup and settings actions.*
+*Overview: filament, resin and nozzle stock together, with export, print, backup and settings actions.*
 
-![History page showing Export history CSV above Print history, each with an explanatory note, above lifetime filament used, spend history, monthly usage, usage by brand and projected run-out](screenshots/history.png)
+![History page showing Export history CSV above Print history, each with an explanatory note, above lifetime filament and resin used, spend history, monthly filament usage and projected run-out](screenshots/history.png)
 
 *History: usage and spend insights stored inside the EXE with the inventory.*
 
-![Shopping list page showing a filament item and a nozzle item with quantities, prices and Bought controls, and the Add shopping item button first in the toolbar](screenshots/shopping-list.png)
+![Shopping list page showing filament, nozzle and resin items with quantities, prices and Bought controls, and the Add shopping item button first in the toolbar](screenshots/shopping-list.png)
 
-*Shopping list: filament and nozzle restock items with prices that move into inventory when purchased.*
+*Shopping list: filament, resin and nozzle restock items with prices that move into inventory when purchased.*
 
 ![About tab showing the app identity card, application details, update controls, privacy and safety notes and project links](screenshots/about.png)
 
@@ -49,17 +54,30 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
   flat surface cards with mint accents, page toolbars that sit directly above
   each section heading, and dark dialogs, combo boxes and scrollbars (system
   colours are kept in high-contrast mode). On short windows the sidebar
-  tightens its brand block and privacy note so all six tabs stay reachable.
+  tightens its brand block and privacy note and makes the navigation list
+  scrollable so all seven tabs stay reachable.
 - **Filament inventory** with 176 embedded brand suggestions and
   about 2,490 brand-specific product-line choices, plus color and diameter
   suggestions, quantity, price per spool, spool weight and notes. The offline
   catalog includes Bambu Lab named lines, eSUN PLA Basic and many other vendor
   catalogs; suggestion fields also accept any custom typed brand, line, color
   or size.
+- **Resin inventory** under Filament, with **38 embedded SLA/MSLA brand
+  choices** (37 named makers plus **Other**), **285 brand-specific resin type
+  and product-line suggestions**, and color suggestions including dedicated
+  palettes for Anycubic, Elegoo, eSUN, Formlabs, Phrozen, Prusament, Siraya
+  Tech and SUNLU. Brand, type, color, bottle weight, price per bottle and notes
+  stay editable, and changing a known brand rebuilds its type and color
+  suggestions.
 - **Per-spool tracking** for every filament entry: each physical spool has its
   own remaining-grams value, the lowest remaining spool is treated as open,
   **Use…** deducts from a chosen spool, and **Finish spool** removes only the
   selected spool and can be undone.
+- **Per-bottle resin tracking:** each resin entry has one remaining-grams row
+  per physical bottle in the **Add resin** / **Edit resin** dialog, with
+  **Add full bottle** and **Remove** controls. The lowest remaining bottle is
+  treated as open; **Use…** deducts from a chosen bottle, and **Finish bottle**
+  removes only the selected bottle and can be undone.
 - **Nozzle inventory** with printer brand, system, diameter, material, quantity
   and price per nozzle. Printer brands cover 30+ FDM manufacturers plus
   **Other**, and choosing a brand filters the **Nozzle system** suggestions to
@@ -67,20 +85,23 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
   MK8/Unicorn/K2/K3, Prusa V6/Nextruder and more) and compatible aftermarket
   systems from E3D, Bondtech, Micro Swiss, Phaetus, Mellow, Trianglelab and
   others. Custom brands and systems remain free text.
-- **Shopping list** with filament/nozzle fields, quantities, optional
-  per-spool/per-nozzle prices, **Mark as purchased**, merge or add-separate
-  handling for matching stock, and undo.
+- **Shopping list** with filament/resin/nozzle item types, quantities, optional
+  per-spool, per-bottle or per-nozzle prices, **Mark as purchased**, merge or
+  add-separate handling for matching stock, and undo.
 - **Overview, search, filters, sorting, view modes, low-stock alerts and
   progress bars.** Each tab remembers its own search, sort and stock filter.
 - **Forecasts and insights:** low-stock rows show a trailing-30-day usage rate
   and projected run-out date plus cost per gram; the History tab adds usage by
   brand (last 90 days) and a projected run-out list.
 - **Configurable low-stock thresholds** from **Settings**: filament quantity,
-  filament remaining percent and nozzle quantity.
-- **Remaining inventory value** (partially used filament is valued by remaining
-  grams) and a status bar summarizing low-stock counts and value.
-- **History tab** with lifetime usage, spend history, recently finished spools,
-  usage by month and brand, projected run-out, and up to 500 recent events.
+  filament remaining percent, resin quantity, resin remaining percent and
+  nozzle quantity.
+- **Remaining inventory value** (partially used filament and resin are valued
+  by remaining grams) and a status bar summarizing low-stock counts and value.
+- **History tab** with lifetime filament and resin usage, spend history,
+  recently finished spools and bottles, filament and resin usage by month,
+  filament usage by brand, projected filament and resin run-out, and up to 500
+  recent events.
 - **About tab** under History with the brand mark, version/build, author, MIT
   license, copyright, platform and code-signing details, update controls,
   privacy notes and links to GitHub, the latest release, the signing policy
@@ -101,7 +122,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
   (keeping the inventory NTFS streams) and restart the app. The About tab can
   also check on demand and show the download button when an update is found.
 - Text, CSV, shopping-list CSV and history CSV exports, printable lists,
-  history and per-spool labels.
+  history, per-spool/per-bottle labels and combined inventory labels.
 - **Accessibility:** Per-Monitor V2 DPI awareness, DPI-scaled layout,
   high-contrast support, screen-reader names and visible focus cues.
 - **Branding:** the blue filament-spool logo is used everywhere — the `.exe`
@@ -113,7 +134,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 - **Crash reporting:** a themed dialog with **Copy details** and a rolling log
   in `%LOCALAPPDATA%\NiasWorkshop\error.log`.
 - **Keyboard shortcuts:** `Ctrl+F` search, `Ctrl+N` add item for the active
-  tab, `Ctrl+Z` undo, `Ctrl+1`–`Ctrl+6` switch tabs.
+  tab, `Ctrl+Z` undo, `Ctrl+1`–`Ctrl+7` switch tabs.
 
 ## Contents
 
@@ -125,6 +146,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 - [Quick start](#quick-start)
 - [Inventory storage: one EXE, no sidecar files](#inventory-storage-one-exe-no-sidecar-files)
 - [Per-spool tracking](#per-spool-tracking)
+- [Resin tracking](#resin-tracking)
 - [Shopping list and purchases](#shopping-list-and-purchases)
 - [Overview, search and filters](#overview-search-and-filters)
 - [Forecasts and history](#forecasts-and-history)
@@ -188,12 +210,15 @@ approver), and privacy details.
 1. Put `Nias Workshop 3dPrinting Filament and Supplies.exe` in a normal folder
    on an NTFS drive and run it.
 2. Open the **Filament** tab and choose **＋ Add filament** above the FILAMENT
-   heading to add a spool.
+   heading to add a spool. Switch to **Resin** and choose **＋ Add resin** to
+   add SLA resin bottles.
 3. On the **Nozzles** tab, choose **＋ Add nozzle** above NOZZLES for spare nozzles.
-4. Record filament use with **Use…** on a spool row, finish a spool with
-   **Finish spool**, or pick a tab's button to add and edit stock.
-5. Add restock items on the **Shopping list** tab and use **Bought** to move a
-   purchased item into inventory and record its spend.
+4. Record filament or resin use with **Use…** on a row, finish a spool with
+   **Finish spool** or a bottle with **Finish bottle**, or pick a tab's button
+   to add and edit stock.
+5. Add restock items on the **Shopping list** tab (filament, resin or nozzle)
+   and use **Bought** to move a purchased item into inventory and record its
+   spend.
 6. Open **Overview** for the combined stock list and export/print/backup
    actions, and **History** for usage and spend insights.
 7. Occasionally choose **Export backup** on Overview to keep a restorable
@@ -264,48 +289,71 @@ saved.
 - Spool edits clamp remaining grams to each spool's weight and keep quantity,
   open spool and progress bars in sync.
 
+## Resin tracking
+
+- The **Resin** tab sits directly under **Filament** and mirrors its layout:
+  its own toolbar with **＋ Add resin**, heading, search/sort/stock-filter
+  controls, status-bar low-stock counts and undo support.
+- Resin entries track **Brand**, **Resin type**, **Color**, **Bottle weight
+  (grams)**, **Price per bottle** and **Notes**, with bottle quantity and
+  remaining grams per physical bottle.
+- The **Add resin** / **Edit resin** dialog shows one editable remaining-grams
+  row per bottle, plus **Add full bottle** and **Remove** controls. The lowest
+  remaining bottle is treated as the open bottle.
+- **Use…** deducts grams from a chosen bottle (or the open bottle when only one
+  exists); **Finish bottle** lets you choose which bottle to finish, removes
+  only that bottle and can be undone.
+- Resin edits clamp remaining grams to each bottle's weight and keep quantity,
+  open bottle, progress bars and remaining inventory value in sync.
+- Offline resin suggestions cover 38 brand choices, 285 brand-specific type
+  choices, a 30-item general type fallback and dedicated color palettes for
+  eight major brands; see [RESEARCH.md](RESEARCH.md) for the brand, type and
+  color tables and sources.
+
 ## Shopping list and purchases
 
-- Shopping-list items can be filament or nozzles, with brand, type, color,
-  diameter, material, quantities and optional per-spool/per-nozzle prices.
+- Shopping-list items can be filament, resin or nozzles, with brand, type,
+  color, diameter, material, quantities and optional per-spool, per-bottle or
+  per-nozzle prices.
 - **Mark as purchased** moves an item into inventory with its price. If
   matching stock already exists, you can merge it into the existing entry or
   add a separate entry; undo restores the merged stock.
-- When adding a duplicate filament or nozzle, choose whether to merge into the
-  existing entry or add a separate entry.
-- **Add low-stock to list** on the Overview tab adds low-stock filaments and
-  nozzles to the shopping list without duplicating items already listed;
-  spool weight is part of the match.
+- When adding a duplicate filament, resin bottle or nozzle, choose whether to
+  merge into the existing entry or add a separate entry.
+- **Add low-stock to list** on the Overview tab adds low-stock filaments, resin
+  bottles and nozzles to the shopping list without duplicating items already
+  listed; container weight (spool or bottle weight) is part of the match.
 - **Add shopping item**, **Copy list**, **Export CSV**, **Print list** and
   **Clear all** share the shopping-list toolbar above the **SHOPPING LIST**
   heading.
 
 ## Overview, search and filters
 
-- The **Overview** tab combines filament and nozzle stock, toolbar actions and
-  any storage/backup notices in one scrollable list.
+- The **Overview** tab combines filament, resin and nozzle stock, toolbar
+  actions and any storage/backup notices in one scrollable list.
 - Search, sort and stock-filter controls apply to the tab you are on; controls
   that do not affect a tab are hidden there.
 - Each tab remembers its own search text, sort order and stock filter between
   launches.
 - Low-stock thresholds are configurable from **Settings** on the Overview tab:
-  filament quantity threshold, filament remaining-percent threshold and nozzle
-  quantity threshold.
+  filament quantity, filament remaining-percent, resin quantity, resin
+  remaining-percent and nozzle quantity thresholds.
 - Low-stock rows show a warning label, progress bar and (when there is enough
   usage history) a trailing-30-day usage rate, projected run-out date and cost
   per gram.
 
 ## Forecasts and history
 
-- **History** shows lifetime filament used, lifetime recorded purchase spend,
-  filament used per month, spend history by month, recently finished spools,
-  usage by brand over the last 90 days, a projected run-out list and recent
-  activity.
+- **History** shows lifetime filament and resin used, lifetime recorded
+  purchase spend, filament and resin used per month, spend history by month,
+  recently finished spools and bottles, filament usage by brand over the last
+  90 days, projected filament and resin run-out lists and recent activity.
 - Run-out forecasts use trailing usage from the event log; low-stock rows and
   the History tab share the same calculations.
-- Events are recorded for filament use, finished spools, purchases,
-  filament/nozzle/shopping add-edit-delete and backup restores/imports. The
-  event log keeps the latest 500 events inside the inventory snapshot.
+- Events are recorded for filament and resin use, finished spools and bottles,
+  purchases, filament/resin/nozzle/shopping add-edit-delete and backup
+  restores/imports. The event log keeps the latest 500 events inside the
+  inventory snapshot.
 - **Export history CSV** sits above **Print history** with the same button style;
   each has a short explanatory note. Both use the same event log, and printouts
   include a page-number/date footer.
@@ -313,8 +361,8 @@ saved.
 ## Undo, backups and recovery
 
 - **Undo** covers all inventory and shopping-list changes — add, edit or delete
-  filament/nozzle/shopping items, quantity changes, clear shopping list, mark
-  purchased, use grams, finish spool, add low-stock items, and
+  filament/resin/nozzle/shopping items, quantity changes, clear shopping list,
+  mark purchased, use grams, finish spool or bottle, add low-stock items, and
   restore/import backup — up to 20 steps per session.
 - Automatic rotating backups (10 slots) are taken before each save.
 - **Backup reminder** appears on the Overview tab when the last manual export
@@ -331,21 +379,24 @@ saved.
 ## Export and printing
 
 - **Export list** writes a readable text inventory of the whole list,
-  including empty/used-up spools and nozzles; **Export CSV** writes all
-  filament/nozzle rows in the same format.
+  including empty/used-up spools, resin bottles and nozzles (marked
+  `Empty / used up`); **Export CSV** writes all filament, resin and nozzle rows
+  in the same format.
 - **Shopping list CSV** and **History CSV** export their respective data.
 - **Print list**, **Print labels** and **Print history** open a print preview
   with a page-number/date footer.
-- Each physical spool gets a printable label showing its remaining grams,
-  price per gram and a short ID.
+- Each physical spool and resin bottle gets a printable label showing its
+  remaining grams, price per gram and a short ID; **Print labels** prints the
+  combined spool and resin-bottle label report when both are stocked.
 
 ## Settings and About
 
-- **Settings** on the Overview tab edits the three low-stock thresholds and
-  saves them to `HKCU\Software\NiasWorkshop`.
+- **Settings** on the Overview tab edits the five low-stock thresholds
+  (filament quantity/remaining percent, resin quantity/remaining percent and
+  nozzle quantity) and saves them to `HKCU\Software\NiasWorkshop`.
 - Window placement is remembered as the window is moved or resized, and the
   default 2240 × 1480 size is clamped to the available screen working area.
-- The **About** tab (below History, `Ctrl+6`) shows the app brand mark, full
+- The **About** tab (below History, `Ctrl+7`) shows the app brand mark, full
   product name, version and build number, author, MIT license, copyright,
   platform and code-signing status (read from the EXE's Authenticode
   certificate, with unsigned-build wording when none is present), plus
@@ -369,9 +420,9 @@ saved.
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+F` | Focus search (switches to Filament if search is hidden) |
-| `Ctrl+N` | Add item for the active tab (Filament, Nozzles or Shopping list) |
+| `Ctrl+N` | Add item for the active tab (Filament, Resin, Nozzles or Shopping list) |
 | `Ctrl+Z` | Undo the last inventory change |
-| `Ctrl+1` – `Ctrl+6` | Switch to Filament, Nozzles, Overview, Shopping list, History, About |
+| `Ctrl+1` – `Ctrl+7` | Switch to Filament, Resin, Nozzles, Overview, Shopping list, History, About |
 
 ## Accessibility and crash reporting
 
@@ -447,14 +498,15 @@ The script searches common Visual Studio 2022 install paths and falls back to
 ## Tests
 
 The test suite is a small .NET Framework console harness compiled against all
-app sources (52 tests). It covers per-spool operations, EXE stream storage and backup
-ring retention, backup file export/import validation, shopping purchase
-conversion and merge/undo, duplicate filament/nozzle merging, configurable
+app sources (59 tests). It covers per-spool operations, EXE stream storage and
+backup ring retention, backup file export/import validation, shopping purchase
+conversion and merge/undo, duplicate filament/resin/nozzle merging, configurable
 low-stock thresholds, low-stock-to-shopping-list behavior (including
 spool-weight matching), usage history events, monthly history insights, the
 500-event cap and lifetime totals beyond the cap, remaining-value calculation,
 text/CSV/shopping/history export formats, CSV import round-trip and quoted
-parsing, run-out forecasting and brand usage, spool label text, per-tab view
+parsing, run-out forecasting and brand usage, spool and resin label text,
+per-tab view
 filtering/sorting, storage-location warnings, DPI scaling, backup-reminder
 maths, schema migration, theme/high-contrast resolution, page footers,
 startup-size and window-placement clamping, About metadata and clipboard
@@ -462,7 +514,10 @@ summary, update version comparison/release parsing, update checksum/path
 validation, in-place update copying with NTFS stream preservation, the
 missing-stream warning decision logic, offline filament catalog coverage and
 normalization, printer/nozzle compatibility coverage, custom-brand lookup and
-brand-filtered nozzle rebuild behavior, and editable suggestion fields.
+brand-filtered nozzle rebuild behavior, editable suggestion fields, per-bottle
+resin operations, resin catalog brand/type/color coverage, resin shopping
+purchase and low-stock-to-list behavior, resin usage history and insights,
+resin export/import round-trip, and resin view filtering/sorting.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
@@ -492,7 +547,7 @@ to the `source` branch, pull requests and manual dispatches:
    workflow artifacts.
 
 Tag-based releases use `.github/workflows/release.yml`: pushing a tag such as
-`v1.5.5` verifies the tag matches the version in `Program.cs`, runs the tests,
+`v1.6.0` verifies the tag matches the version in `Program.cs`, runs the tests,
 builds the EXE, optionally signs it when repository secrets
 `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are configured, and
 creates a GitHub Release with the built
@@ -502,18 +557,19 @@ checksum attached.
 ## Project layout
 
 ```text
-Models.cs               Inventory, filament, nozzle, shopping-list and history data models
-ReferenceCatalog.cs     Filament/printer/nozzle suggestions, brand filtering and compatibility maps
-CatalogData.cs          Embedded offline filament brand and product-line snapshot
+Models.cs               Inventory, filament, resin-bottle, nozzle, shopping-list and history data models
+ReferenceCatalog.cs     Filament/resin/printer/nozzle suggestions, brand filtering and compatibility maps
+CatalogData.cs          Embedded offline filament and SLA resin brand, product-line and color snapshot
 SpoolInventory.cs       Per-spool remaining-grams operations
-Settings.cs             Low-stock and update preferences, window placement, per-tab view state, backup reminder
+ResinBottleInventory.cs Per-bottle resin remaining-grams operations
+Settings.cs             Low-stock thresholds and update preferences, window placement, per-tab view state, backup reminder
 EmbeddedStore.cs        EXE alternate-data-stream store, backup ring/file format, save conflicts
 InventoryOperations.cs  Purchase conversion, duplicate merge, low-stock-to-list, sorting, backups
 HistoryOperations.cs    Bounded history event log and monthly/insight aggregations
 InsightsService.cs      Run-out forecasts, usage by brand and cost per gram
 ImportService.cs        Quoted CSV parsing for inventory CSV files
 ExportService.cs        Text/CSV inventory, shopping-list and history export formatting
-LabelService.cs         Printable per-spool label text
+LabelService.cs         Printable per-spool, per-bottle and combined inventory label text
 ViewLogic.cs            UI-free per-tab filtering, sorting and empty-state text
 AboutInfo.cs            About tab metadata, signing wording and clipboard summary
 Theme.cs                Dark palette, cached fonts, themed controls (combo boxes, buttons) and DPI scaling helpers
@@ -533,6 +589,7 @@ MainForm.InventoryActions.cs   Inventory/shopping actions and undo hooks
 MainForm.DialogActions.cs      Backup, import/export and settings dialogs
 EntryForm.cs            Generic add/edit dialog
 SpoolEditForm.cs        Explicit per-spool filament editor
+ResinEditForm.cs        Explicit per-bottle resin editor
 BackupForm.cs           Built-in backup browser and restore dialog
 NiasWorkshop.csproj     .NET Framework 4.8 project file
 app.manifest            Per-Monitor V2 DPI and Windows compatibility manifest
@@ -541,13 +598,13 @@ assets\filament.ico     Multi-resolution blue filament-spool app icon, transpare
 assets\filament-icon.png 512px transparent-background source preview of the app icon
 assets\brand-mark.png  256px brand mark embedded in the EXE and shown in the sidebar and About tab
 screenshots\            README screenshots
-tests\run-tests.ps1     Runs the 52-test unit harness
+tests\run-tests.ps1     Runs the 59-test unit harness
 tests\                  Test harness, PowerShell test runner and EXE smoke test
 .github\workflows\ci.yml         Build, test, smoke test and artifact upload
 .github\workflows\release.yml    Tag-based GitHub Release with EXE and checksum
 .github\FUNDING.yml     PayPal donation link
 Nias Workshop 3dPrinting Filament and Supplies.exe     Packaged EXE copy kept in the repository
-RESEARCH.md             Offline filament/nozzle catalog research, compatibility table and sources
+RESEARCH.md             Offline filament, SLA resin and nozzle catalog research, compatibility table and sources
 LICENSE                 MIT License
 CODE_SIGNING_POLICY.md  Code signing status, SignPath Foundation policy, process, roles and privacy statement
 ```
@@ -579,9 +636,10 @@ CODE_SIGNING_POLICY.md  Code signing status, SignPath Foundation policy, process
 - Forecasts and low-stock alerts are estimates based on recorded usage and the
   configured thresholds. Saves can conflict when two copies edit the same
   inventory; the app asks which side to keep rather than merging automatically.
-- The filament and nozzle catalogs are an offline reference snapshot (see
-  [RESEARCH.md](RESEARCH.md)), not a live availability or price feed. Printer
-  and hotend revisions change; verify the exact part before ordering.
+- The filament, resin and nozzle catalogs are an offline reference snapshot
+  (see [RESEARCH.md](RESEARCH.md)), not a live availability or price feed.
+  Product lines, colors and printer/hotend revisions change; verify the exact
+  material or part before ordering.
 
 ## License
 

@@ -1,4 +1,4 @@
-# Filament and nozzle reference notes
+# Filament, resin and nozzle reference notes
 
 These notes document the offline suggestion lists in `ReferenceCatalog.cs` and
 `CatalogData.cs`. The lists are entry aids, not a live price/stock feed or a
@@ -6,7 +6,8 @@ guarantee that every product is available in every region. Every brand, type,
 color, printer brand, nozzle system, diameter and material field stays editable
 so you can record an exact custom name.
 
-Research checked **20 December 2026**.
+Filament and nozzle research was checked **20 December 2026**; SLA/MSLA resin
+research was checked **22 December 2026**.
 
 ## Filament brands and product lines
 
@@ -79,6 +80,122 @@ Research checked **20 December 2026**.
   PETG/PET/PCTG, ABS/ASA, PC blends, PP, TPU/TPE/TPC/PEBA, PA6/PA11/PA12 and
   carbon/glass-filled nylons, PPS/PPSU/PES, PEEK/PEKK/PEI, PVDF, PVA/BVOH,
   HIPS/PVB/CPE, support materials and other composites.
+
+## SLA / MSLA resin brands, types and colors
+
+### How the resin suggestions are organized
+
+- `ReferenceCatalog.ResinBrands` contains **38 choices**: 37 named resin makers
+  plus **Other**. A new resin entry defaults to **Other** / **Standard** / **Gray**
+  until a brand is chosen.
+- Each named brand has its own product-line list in
+  `CatalogData.ResinTypesByBrand`: **323 total entries**, of which 38 are the
+  **Other** placeholder and **285 are brand-specific resin type or product-line
+  choices**. In total **108 distinct resin type names** appear across the brand
+  lists.
+- A brand not present in the table falls back to
+  `ReferenceCatalog.ResinTypes`, a general **30-item** list covering Standard,
+  ABS-Like, Water-Washable, High Speed, 8K/4K, High Detail, Tough, Flexible,
+  Castable, Jewelry Casting, Dental, Ceramic, Plant-Based, Low Odor, Sculpt,
+  Clear/Translucent, Engineering, Rigid, High Temperature, ESD, Bio-Compatible,
+  Gaming/Miniature and Other. The **Other** brand uses the same short starter
+  list as its brand-specific set.
+- `CatalogData.ResinColorsByBrand` has dedicated color palettes for **8 brands**
+  (Anycubic, Elegoo, eSUN, Formlabs, Phrozen, Prusament, Siraya Tech and SUNLU)
+  with **103 entries** (95 real color names plus one **Other / custom**
+  placeholder per brand). Every other brand uses a shared **41-color** palette
+  (Black, White, Gray and Light/Dark Gray, Smoky Black, Clear and Clear
+  Blue/Green/Red, Translucent shades, primary and pastel colors, metallic tones,
+  Beige/Skin Tone and **Other / custom**).
+- Brand, resin type and color use editable dark combo boxes. Choosing or typing
+  a known brand rebuilds the type and color suggestions for that brand while
+  keeping a matching current value; unknown custom brands are accepted as free
+  text. Suggested defaults include **Anycubic → Standard V2**, **Phrozen → Aqua
+  8K** and **Prusament → Resin Model+**; other brands default to **Standard**
+  when available.
+- Colors are spelled **Gray** in the catalog (matching most vendor pages), and
+  entries also accept any typed custom color.
+
+### Brand coverage and representative product lines
+
+| Resin brand | Product lines represented in the catalog |
+| --- | --- |
+| **3D Materials** | Standard, ABS-Like, Flexible, High Detail |
+| **3D Prima** | Standard, ABS-Like, Water-Washable, Flexible, Castable |
+| **3D Systems** | Figure 4 Standard, Tough, Rigid, Flexible, Clear, Jewelry, Dental, High Temp |
+| **AmeraLabs** | AMD-101 Standard, AMD-102 High Detail, AMD-103 ABS-Like, AMD-105 Water-Washable, AMD-106 Flexible, AMD-109 Castable, AMD-115 Sculpt |
+| **Antinsky** | Standard, Water-Washable, ABS-Like, Tough, Flexible, 8K High Detail, Castable |
+| **Anycubic** | Standard V2, ABS-Like 2.0/3.0, Water-Wash, Water-Wash ABS-Like 3.0, Tough 2.0, High Speed 2.0, Plant-Based, High Detail, Flexible, Castable, Basic, UV Sensitive |
+| **ApplyLabWork** | Standard, ABS-Like, Tough, Flexible, Castable, Dental |
+| **Copymaster3D** | Standard, ABS-Like, Water-Washable, Flexible, Castable, High Detail |
+| **Cretbee** | Standard, ABS-Like, Water-Washable, High Detail, Flexible, Castable |
+| **Creality** | Standard, ABS-Like, Elastic, High-Temperature, Water-Washable, Standard Rigid, Low Odor |
+| **Deeplee** | Standard, ABS-Like, Water-Washable, Tough, Flexible, High Detail, Castable |
+| **Elegoo** | Standard, Water-Washable, ABS-Like, Plant-Based, Tough, 8K, ABS-Like V2/V3, Flexible, Castable, High Speed |
+| **EPAX** | Standard, ABS-Like, Tough, Water-Washable, Flexible, High Detail, Castable |
+| **eSUN** | eResin-PLA Pro, W200/W300 Water-Washable, S200/S300 Standard, A200 ABS-Like, MA100, HS100 High Speed, Hard-Tough, PM200, PA100, HT100 High Temperature, Jewelry Casting, eResin-Flex, Elastomer |
+| **Flashforge** | Standard, ABS-Like, Water-Washable, High Detail, Flexible, Castable |
+| **FormFutura** | Standard, ABS-Like, Water-Washable, Tough, Flexible, Castable, High Detail |
+| **Formlabs** | Standard, Tough 2000/1500, Durable, Flexible 80A/50A, Clear, Gray, Draft, High Temp, Castable Wax, Dental Model, Dental LT Clear, Surgical Guide, BioMed, Ceramic |
+| **GratKit** | Standard, ABS-Like, Water-Washable, Tough, Flexible, High Detail |
+| **Hatchbox** | Standard, ABS-Like, Water-Washable, Tough, Flexible, Castable |
+| **Inslogic** | Standard, ABS-Like, Water-Washable, Tough, Flexible, High Detail, Castable |
+| **Jamg He** | Standard, ABS-Like, Water-Washable, Tough, Flexible, High Detail, Castable |
+| **Liqcreate** | Standard, ABS-Like, Tough, Flexible, Clear, Castable, Dental, Engineering, High Temp |
+| **LOCTITE** | Standard, ABS-Like, Tough, Flexible, High Detail, Castable |
+| **MatterHackers** | MH Build Standard, ABS-Like, Water-Washable, Tough, Flexible, Castable |
+| **Monoprice** | Standard, ABS-Like, Water-Washable, Tough, Flexible |
+| **Monocure** | Standard, ABS-Like, Tough, Flexible, Castable, High Detail |
+| **Nova3D** | Standard, ABS-Like, Water-Washable, Tough, Flexible, High Detail |
+| **Peopoly** | Standard, ABS-Like, Tough, Flexible, Castable, High Detail |
+| **Phrozen** | Aqua 8K, Aqua 4K, Aqua Hyperfine, Aqua Macaroon, Aqua Clear Plus, Aqua Mist Grey, Aqua Oat White, Aqua Xmas, Aqua Neon, Aqua TR250, Sculpt, Flex, Cast, RPG, Wasabi, BJD, Standard |
+| **Polymaker** | Standard, ABS-Like, Tough, Flexible, Water-Washable, Castable, High Detail |
+| **PrimaCreator** | Standard, ABS-Like, Tough, Flexible, Water-Washable, Castable |
+| **Prusament** | Resin Model+, Resin Tough, Resin Flexible, Resin Ceramic, Resin Castable, Resin Dental |
+| **QIDI** | Standard, ABS-Like, Water-Washable, Tough, Flexible, High Detail |
+| **Resione** | Standard, ABS-Like, Tough, Flexible, Castable, High Detail |
+| **Siraya Tech** | Cast, Fast ABS-Like, Build, Simple, Simple V2, Blu Tough, Tenacious, Sculpt, Standard, Flexible |
+| **Sunlu** | Standard, ABS-Like, Water-Washable, Tough, Flexible, High Detail, Castable |
+| **Voxelab** | Standard, ABS-Like, Water-Washable, Tough, Flexible |
+
+### Resin type families in the catalog
+
+The general list and brand tables cover the common SLA/MSLA material families:
+
+- **General-purpose / detail:** Standard, High Detail, 8K, 4K, High Speed, Low
+  Odor, Low Shrinkage, Plant-Based, Basic, UV Sensitive.
+- **Toughness / engineering:** ABS-Like, Tough, Rigid, Engineering, High
+  Temperature, ESD, Bio-Compatible, Gaming, Miniature, Sculpt.
+- **Cleaning / processing:** Water-Washable, Water-Wash ABS-Like, eSUN
+  Water-Washable and Standard lines.
+- **Specialty:** Flexible / Elastic, Castable and Jewelry / Cast / Wax casting
+  lines, Dental / Dental Model / Surgical Guide, Ceramic, Clear, Translucent,
+  and vendor-named lines (Formlabs Figure 4 and Form series, AmeraLabs AMD
+  series, Phrozen Aqua/Sculpt/RPG/Wasabi/BJD, Siraya Tech Blu/Tenacious/Simple,
+  eSUN eResin/W/S/A/MA/HS/PM/PA/HT series, Prusament Resin series).
+
+### Colors and notes
+
+- **Anycubic & Elegoo** share a broad LCD-resin palette: Gray, White, Black,
+  Clear, Clear Blue/Green/Red, Translucent shades (including Blue/Green/Red/Yellow
+  for Anycubic), Beige/Light Beige, Smoky Black, Mint Green and Maroon; Anycubic
+  adds Crimson Clay, HD Gray and Translucent Blue, while Elegoo adds
+  Translucent.
+- **eSUN & SUNLU** list Black, White, Gray, Clear, Clear or Translucent
+  Blue/Green/Red, Beige and Skin Tone; eSUN also includes Translucent.
+- **Formlabs** lists Gray, Black, White, Clear and Amber (plus typed custom
+  colors for specialty resins).
+- **Phrozen** lists Gray, White, Black, Clear, Clear Plus, Mist Gray, Oat White,
+  Aqua Blue, Macaroon Pink and Translucent.
+- **Prusament** lists its signature resin colors: Ultra Violet, Bright Yellow,
+  Bright Magenta, Anthracite Gray, Prusa Orange, Rich Black and Alabaster White.
+- **Siraya Tech** lists a wide Blu/Fast/Tenacious palette including Black,
+  Obsidian Black, Nylon Black, Lava Black, Smoky Black, Gray, Sonic Gray, Aqua
+  Gray, White, Clear, Purple, True Blue, Royal Blue, Emerald Blue, Blue, Green,
+  Yellow and Red.
+- Colors are generic suggestions; always check the vendor page for the exact
+  resin line and bottle size before ordering, because some colors are only
+  offered in specific product lines or regions.
 
 ## Printer brands and nozzle/hotend systems
 
@@ -179,6 +296,19 @@ claims that every accessory fits every printer revision.
 - BCN3D, [Epsilon maintenance knowledge base](https://support.bcn3d.com/knowledge/epsilon-series/maintenance) and E3D/Bcn3D hotend family listings
 - BIQU / BigTreeTech, [Panda Revo X1 hotend wiki](https://neo.bttwiki.com/en/docs/panda-series/hotend/panda-revo/panda-revo-x1/) and product listings for Panda Revo and E3D High Flow ObXidian for Bambu Lab
 - 3D-Fuel [brand catalog](https://filamentmap.com/companies/3d-fuel), [FilamentMap brand directory](https://filamentselect.com/brands) and related vendor catalogs
+- Elegoo, [official resin collection](https://www.elegoo.com/collections/all/resin) (Standard, Water-Washable, ABS-Like and 8K ABS-Like V3.0, Plant-Based lines and colors)
+- Anycubic, [product comparison](https://ca.anycubic.com/pages/3d-printer-compare) and [official resin store collection](https://store.anycubic.com/collections/lootstudios) (Standard, ABS-Like, Water-Wash, Tough, High Speed, Plant-Based, BJD and 14K/DLP lines)
+- Phrozen, [Aqua 4K resin](https://us.phrozen3d.com/products/aqua-4k-resin) and resin catalog listings for Aqua 8K/Hyperfine/Macaroon/Clear Plus/Mist Grey/Oat White, Sculpt, Flex, Cast, RPG, Wasabi and BJD
+- Siraya Tech, [ABS-Like resin](https://siraya.tech/products/fast-abs-like) and [ABS-Like collection](https://siraya.tech/collections/abs-like-resin) (Fast, Blu, Tenacious, Build, Simple, Sculpt, Cast lines and colors)
+- eSUN, [3D resin product introduction PDF](https://www.esun3d.com/uploads/eSUN-3D-Resin-Products-Introduction3.5.pdf) (eResin-PLA Pro, W200/W300, S200/S300, A200, MA100, HS100, Hard-Tough, PM200, PA100, HT100, Jewelry Casting, eResin-Flex, Elastomer)
+- SUNLU, [ABS-Like resin](https://www.sunlu.com/products/abs-like-resin) and resin color/specification listings
+- Creality, [What types of resin are there for 3D printing?](https://store.creality.com/blogs/all/types-of-resin-for-3d-printing) (Standard Rigid, ABS-Like, Elastic, High-Temperature, Water-Washable)
+- Prusament, [Resin Model](https://prusament.com/resin-material/prusament-resin-model) and Resin Tough/Flexible/Ceramic/Castable/Dental product lines
+- Formlabs, [materials catalog](https://formlabs.com/materials/) and [Flexible 80A resin](https://formlabs.com/uk/store/materials/flexible-80a-resin) (Standard, Tough, Durable, Flexible, Clear, Gray, Draft, High Temp, Castable Wax, Dental, BioMed and Figure-series lines)
+- 3D Systems, [Figure 4 materials portfolio PDF](https://cn.3dsystems.com/sites/default/files/2020-02/3d-systems-figure-4-materials-portfolio-usen-2019-10-18-web.pdf)
+- Liqcreate, [resin product/matching database](https://mrresin.es/de/pages/3d-resin-datenbank) and [3DJake resin catalog](https://www.3djake.de/resin/3d-drucker-uv-lcd-resins) for Liqcreate and other resin product families
+- AmeraLabs, [How to Choose the Right 3D Printing Resin](https://ameralabs.com/blog/sla-3d-resin-printing-material-choosing-guide) (AMD-101 through AMD-115 line)
+- Vendor store and resin catalog listings for 3D Materials, 3D Prima, Antinsky, ApplyLabWork, Copymaster3D, Cretbee, Deeplee, EPAX, Flashforge, FormFutura, GratKit, Hatchbox, Inslogic, Jamg He, LOCTITE, MatterHackers, Monoprice, Monocure, Nova3D, Peopoly, Polymaker, PrimaCreator, QIDI, Resione and Voxelab
 
 **Caveat:** several vendor wikis could not be fetched directly during research,
 so current store/parts listings and search snippets were used for some model
