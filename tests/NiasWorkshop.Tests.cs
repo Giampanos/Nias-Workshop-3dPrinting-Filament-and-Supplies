@@ -1243,9 +1243,9 @@ namespace NiasWorkshop.Tests
 
         private static void AppInfoMetadata()
         {
-            Assert(AppInfo.VersionText().IndexOf("1.5.4", StringComparison.Ordinal) >= 0,
+            Assert(AppInfo.VersionText().IndexOf("1.5.5", StringComparison.Ordinal) >= 0,
                 "Version text should include the app version, got " + AppInfo.VersionText());
-            Assert(AppInfo.ReleaseVersion() == "1.5.4",
+            Assert(AppInfo.ReleaseVersion() == "1.5.5",
                 "Release version should match the assembly informational version, got " + AppInfo.ReleaseVersion());
             Assert(AppInfo.LatestReleaseApiUrl.StartsWith("https://api.github.com/repos/", StringComparison.Ordinal),
                 "Latest release API URL should use api.github.com, got " + AppInfo.LatestReleaseApiUrl);
