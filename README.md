@@ -75,7 +75,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 - **Forecasts and insights:** low-stock rows show a trailing-30-day usage rate
   and projected run-out date plus cost per gram; the History tab adds usage by
   brand (last 90 days) and a projected run-out list.
-- **Configurable low-stock thresholds** from **Settings…**: filament quantity,
+- **Configurable low-stock thresholds** from **Settings**: filament quantity,
   filament remaining percent and nozzle quantity.
 - **Remaining inventory value** (partially used filament is valued by remaining
   grams) and a status bar summarizing low-stock counts and value.
@@ -213,7 +213,7 @@ Saves alternate between the two inventory streams so an interrupted write
 leaves the newest valid generation intact. Before each save, the previous
 persisted generation is copied into a rotating ring of 10 backup streams
 (`:NiasBackup0` … `:NiasBackup9`). Each backup stores the generation, save
-timestamp (UTC) and full inventory snapshot. **Backups…** on the Overview tab
+timestamp (UTC) and full inventory snapshot. **Backups** on the Overview tab
 lists them and restores a selected backup; the current inventory is backed up
 first, and a restore can be undone.
 
@@ -288,7 +288,7 @@ saved.
   that do not affect a tab are hidden there.
 - Each tab remembers its own search text, sort order and stock filter between
   launches.
-- Low-stock thresholds are configurable from **Settings…** on the Overview tab:
+- Low-stock thresholds are configurable from **Settings** on the Overview tab:
   filament quantity threshold, filament remaining-percent threshold and nozzle
   quantity threshold.
 - Low-stock rows show a warning label, progress bar and (when there is enough
@@ -341,7 +341,7 @@ saved.
 
 ## Settings and About
 
-- **Settings…** on the Overview tab edits the three low-stock thresholds and
+- **Settings** on the Overview tab edits the three low-stock thresholds and
   saves them to `HKCU\Software\NiasWorkshop`.
 - Window placement is remembered as the window is moved or resized, and the
   default 2240 × 1480 size is clamped to the available screen working area.

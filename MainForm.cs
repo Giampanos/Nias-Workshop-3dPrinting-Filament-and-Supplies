@@ -717,11 +717,11 @@ public sealed partial class MainForm : Form
         overviewToolbar.Controls.Add(MakeSecondaryButton("Export CSV", (_, _) => ExportOverviewCsv()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Print list", (_, _) => PrintInventoryList()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Print labels", (_, _) => PrintSpoolLabels()));
-        overviewToolbar.Controls.Add(MakeSecondaryButton("Backups…", (_, _) => OpenBackups()));
+        overviewToolbar.Controls.Add(MakeSecondaryButton("Backups", (_, _) => OpenBackups()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Import backups", (_, _) => ImportBackupFile()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Export backup", (_, _) => ExportBackupFile()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Add low-stock to list", (_, _) => AddLowStockToShoppingList()));
-        overviewToolbar.Controls.Add(MakeSecondaryButton("Settings…", (_, _) => OpenSettings()));
+        overviewToolbar.Controls.Add(MakeSecondaryButton("Settings", (_, _) => OpenSettings()));
         overviewPage.Controls.Add(overviewList);
         overviewPage.Controls.Add(overviewToolbar);
 
