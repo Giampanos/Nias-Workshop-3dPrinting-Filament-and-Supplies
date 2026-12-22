@@ -13,12 +13,16 @@ public sealed partial class MainForm
         using var form = new EntryForm("Low-stock settings");
         form.AddNumber("Filament low at quantity ≤", settings.FilamentQuantityThreshold, 0, 100000);
         form.AddNumber("Filament low at remaining ≤ %", settings.FilamentRemainingPercent, 1, 100);
+        form.AddNumber("Resin low at quantity ≤", settings.ResinQuantityThreshold, 0, 100000);
+        form.AddNumber("Resin low at remaining ≤ %", settings.ResinRemainingPercent, 1, 100);
         form.AddNumber("Nozzle low at quantity ≤", settings.NozzleQuantityThreshold, 0, 100000);
         if (form.ShowDialog(this) != DialogResult.OK) return;
         var updated = new LowStockSettings
         {
             FilamentQuantityThreshold = form.Number("Filament low at quantity ≤"),
             FilamentRemainingPercent = form.Number("Filament low at remaining ≤ %"),
+            ResinQuantityThreshold = form.Number("Resin low at quantity ≤"),
+            ResinRemainingPercent = form.Number("Resin low at remaining ≤ %"),
             NozzleQuantityThreshold = form.Number("Nozzle low at quantity ≤")
         };
         updated.Normalize();
@@ -85,7 +89,7 @@ public sealed partial class MainForm
             return;
         }
         if (MessageBox.Show(this,
-                $"Import “{Path.GetFileName(dialog.FileName)}”?\n\n{imported.Spools.Count} filament entries, {imported.Nozzles.Count} nozzle entries, {imported.ShoppingList.Count} shopping items.\n\nYour current inventory will be replaced. It is automatically backed up first, and you can also use Undo.",
+                $"Import “{Path.GetFileName(dialog.FileName)}”?\n\n{imported.Spools.Count} filament entries, {imported.ResinBottles.Count} resin entries, {imported.Nozzles.Count} nozzle entries, {imported.ShoppingList.Count} shopping items.\n\nYour current inventory will be replaced. It is automatically backed up first, and you can also use Undo.",
                 "Import backup", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
 
         PushUndo("import backup file");
@@ -137,7 +141,7 @@ public sealed partial class MainForm
     }
 
     private bool HasInventoryToExport() =>
-        data.Spools.Count > 0 || data.Nozzles.Count > 0;
+        data.Spools.Count > 0 || data.ResinBottles.Count > 0 || data.Nozzles.Count > 0;
 
     private void ExportOverviewList()
     {
@@ -325,14 +329,14 @@ public sealed partial class MainForm
 
     private void PrintSpoolLabels()
     {
-        if (!data.Spools.Any(spool => spool.Quantity > 0))
+        if (!data.Spools.Any(spool => spool.Quantity > 0) && !data.ResinBottles.Any(bottle => bottle.Quantity > 0))
         {
-            MessageBox.Show(this, "There are no spools in stock to label.", "Print spool labels",
+            MessageBox.Show(this, "There are no spools or resin bottles in stock to label.", "Print spool labels",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         PrintService.PrintText(this, "Nias Workshop spool labels", "Nias Workshop — Spool labels",
-            LabelService.BuildSpoolLabels(data, DateTime.Now));
+            LabelService.BuildInventoryLabels(data, DateTime.Now));
     }
 
     private void PrintHistory()

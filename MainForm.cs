@@ -32,11 +32,13 @@ public sealed partial class MainForm : Form
     private readonly Panel contentHost = new();
     private readonly TabPage overviewPage = new("Overview");
     private readonly TabPage filamentPage = new("Filament");
+    private readonly TabPage resinPage = new("Resin");
     private readonly TabPage nozzlePage = new("Nozzles");
     private readonly TabPage shoppingPage = new("Shopping list");
     private readonly TabPage historyPage = new("History");
     private readonly TabPage aboutPage = new("About");
     private readonly Panel filamentCards = new();
+    private readonly Panel resinCards = new();
     private readonly Panel nozzleCards = new();
     private readonly Panel overviewList = new();
     private readonly Panel shoppingCards = new();
@@ -186,6 +188,7 @@ public sealed partial class MainForm : Form
         if (Math.Abs(change - 1f) > 0.01f) Scale(new SizeF(change, change));
         LayoutSidebar();
         ResizeListRows(filamentCards);
+        ResizeListRows(resinCards);
         ResizeListRows(nozzleCards);
         ResizeListRows(overviewList);
         ResizeListRows(shoppingCards);
@@ -209,7 +212,7 @@ public sealed partial class MainForm : Form
         if (backups.Count == 0) return loaded;
         var newest = backups[0];
         var when = newest.SavedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "an unknown time";
-        var summary = $"{newest.Data.Spools.Count} filament, {newest.Data.Nozzles.Count} nozzle and {newest.Data.ShoppingList.Count} shopping entr{(newest.Data.ShoppingList.Count == 1 ? "y" : "ies")}";
+        var summary = $"{newest.Data.Spools.Count} filament, {newest.Data.ResinBottles.Count} resin, {newest.Data.Nozzles.Count} nozzle and {newest.Data.ShoppingList.Count} shopping entr{(newest.Data.ShoppingList.Count == 1 ? "y" : "ies")}";
         var choice = MessageBox.Show(
             "This EXE has no readable inventory data, but built-in backups were found.\n\n" +
             $"Newest backup: {when}\n({summary})\n\n" +
@@ -238,6 +241,7 @@ public sealed partial class MainForm : Form
     }
 
     private string PageKey(TabPage page) =>
+        page == resinPage ? "resin" :
         page == nozzlePage ? "nozzles" :
         page == overviewPage ? "overview" :
         page == shoppingPage ? "shopping" :
@@ -286,7 +290,7 @@ public sealed partial class MainForm : Form
         placementTimer.Start();
     }
 
-    private int InventoryItemCount => data.Spools.Count + data.Nozzles.Count + data.ShoppingList.Count;
+    private int InventoryItemCount => data.Spools.Count + data.ResinBottles.Count + data.Nozzles.Count + data.ShoppingList.Count;
 
     private bool BackupDue() =>
         BackupReminder.ShouldRemind(lastBackupExportUtc, lastBackupExportGeneration, currentGeneration, InventoryItemCount, DateTime.UtcNow);
@@ -319,6 +323,8 @@ public sealed partial class MainForm : Form
         var parts = new List<string>();
         if (remembered.FilamentCount > 0)
             parts.Add(remembered.FilamentCount + (remembered.FilamentCount == 1 ? " filament entry" : " filament entries"));
+        if (remembered.ResinCount > 0)
+            parts.Add(remembered.ResinCount + (remembered.ResinCount == 1 ? " resin entry" : " resin entries"));
         if (remembered.NozzleCount > 0)
             parts.Add(remembered.NozzleCount + (remembered.NozzleCount == 1 ? " nozzle entry" : " nozzle entries"));
         if (remembered.ShoppingCount > 0)
@@ -424,12 +430,13 @@ public sealed partial class MainForm : Form
             return button;
         }
         var filamentNav = MakeNavButton("\u25C8   Filament", "Filament", filamentPage, "Ctrl+1");
-        var nozzleNav = MakeNavButton("\u25A6   Nozzles", "Nozzles", nozzlePage, "Ctrl+2");
-        var overviewNav = MakeNavButton("\u25A4   Overview", "Overview", overviewPage, "Ctrl+3");
-        var shoppingNav = MakeNavButton("\u25A3   Shopping list", "Shopping list", shoppingPage, "Ctrl+4");
-        var historyNav = MakeNavButton("\u25D4   History", "History", historyPage, "Ctrl+5");
-        var aboutNav = MakeNavButton("\u24D8   About", "About", aboutPage, "Ctrl+6");
-        menu.Controls.AddRange([filamentNav, nozzleNav, overviewNav, shoppingNav, historyNav, aboutNav]);
+        var resinNav = MakeNavButton("\u25CE   Resin", "Resin", resinPage, "Ctrl+2");
+        var nozzleNav = MakeNavButton("\u25A6   Nozzles", "Nozzles", nozzlePage, "Ctrl+3");
+        var overviewNav = MakeNavButton("\u25A4   Overview", "Overview", overviewPage, "Ctrl+4");
+        var shoppingNav = MakeNavButton("\u25A3   Shopping list", "Shopping list", shoppingPage, "Ctrl+5");
+        var historyNav = MakeNavButton("\u25D4   History", "History", historyPage, "Ctrl+6");
+        var aboutNav = MakeNavButton("\u24D8   About", "About", aboutPage, "Ctrl+7");
+        menu.Controls.AddRange([filamentNav, resinNav, nozzleNav, overviewNav, shoppingNav, historyNav, aboutNav]);
 
         var privacy = new Label
         {
@@ -546,7 +553,7 @@ public sealed partial class MainForm : Form
         mainTabs.Location = new Point(-2, -2);
         mainTabs.Size = new Size(100, 100);
         Theme.EnableDarkTheme(mainTabs);
-        foreach (var page in new[] { filamentPage, nozzlePage, overviewPage, shoppingPage, historyPage, aboutPage })
+        foreach (var page in new[] { filamentPage, resinPage, nozzlePage, overviewPage, shoppingPage, historyPage, aboutPage })
         {
             page.BackColor = ink;
             page.ForeColor = text;
@@ -633,6 +640,7 @@ public sealed partial class MainForm : Form
             foreach (var (button, navPage) in new[]
             {
                 (filamentNav, filamentPage),
+                (resinNav, resinPage),
                 (nozzleNav, nozzlePage),
                 (overviewNav, overviewPage),
                 (shoppingNav, shoppingPage),
@@ -648,7 +656,12 @@ public sealed partial class MainForm : Form
 
             var page = mainTabs.SelectedTab;
             string titleText, subtitleText;
-            if (page == nozzlePage)
+            if (page == resinPage)
+            {
+                titleText = "Resin inventory";
+                subtitleText = "Track SLA resin bottles, remaining grams, low-stock levels, and projected run-out dates.";
+            }
+            else if (page == nozzlePage)
             {
                 titleText = "Nozzle inventory";
                 subtitleText = "Keep printer brands, systems, diameters, materials, and quantities in one place.";
@@ -656,7 +669,7 @@ public sealed partial class MainForm : Form
             else if (page == overviewPage)
             {
                 titleText = "Inventory overview";
-                subtitleText = "Every spool and nozzle at a glance, with export, print, backup, and settings tools.";
+                subtitleText = "Every spool, resin bottle and nozzle at a glance, with export, print, backup, and settings tools.";
             }
             else if (page == shoppingPage)
             {
@@ -666,7 +679,7 @@ public sealed partial class MainForm : Form
             else if (page == historyPage)
             {
                 titleText = "Usage history";
-                subtitleText = "Lifetime filament used, spend, monthly usage, and the latest 500 recorded events.";
+                subtitleText = "Lifetime filament and resin used, spend, monthly usage, and the latest 500 recorded events.";
             }
             else if (page == aboutPage)
             {
@@ -695,6 +708,7 @@ public sealed partial class MainForm : Form
         FitTabs();
 
         SetupCards(filamentCards);
+        SetupCards(resinCards);
         SetupCards(nozzleCards);
         SetupCards(overviewList);
         SetupCards(shoppingCards);
@@ -706,6 +720,11 @@ public sealed partial class MainForm : Form
         filamentToolbar.Controls.Add(MakePrimaryButton("＋  Add filament", (_, _) => AddSpool()));
         filamentPage.Controls.Add(filamentCards);
         filamentPage.Controls.Add(filamentToolbar);
+
+        var resinToolbar = MakePageToolbar();
+        resinToolbar.Controls.Add(MakePrimaryButton("＋  Add resin", (_, _) => AddResin()));
+        resinPage.Controls.Add(resinCards);
+        resinPage.Controls.Add(resinToolbar);
 
         var nozzleToolbar = MakePageToolbar();
         nozzleToolbar.Controls.Add(MakePrimaryButton("＋  Add nozzle", (_, _) => AddNozzle()));
@@ -1030,7 +1049,7 @@ public sealed partial class MainForm : Form
     private void UpdateStatus(string prefix = "●  INVENTORY SAVED WITH THIS APP")
     {
         var parts = new List<string> { prefix };
-        var lowStock = data.Spools.Count(IsLowStock) + data.Nozzles.Count(IsLowStock);
+        var lowStock = data.Spools.Count(IsLowStock) + data.ResinBottles.Count(IsLowStock) + data.Nozzles.Count(IsLowStock);
         if (lowStock > 0) parts.Add("LOW STOCK: " + lowStock);
         parts.Add("TOTAL VALUE: " + InventoryOperations.CalculateInventoryValue(data).ToString("0.00", System.Globalization.CultureInfo.CurrentCulture));
         status.Text = string.Join("  ·  ", parts);
@@ -1056,11 +1075,12 @@ public sealed partial class MainForm : Form
             return true;
         }
         if (keyData == (Keys.Control | Keys.D1)) { mainTabs.SelectedTab = filamentPage; return true; }
-        if (keyData == (Keys.Control | Keys.D2)) { mainTabs.SelectedTab = nozzlePage; return true; }
-        if (keyData == (Keys.Control | Keys.D3)) { mainTabs.SelectedTab = overviewPage; return true; }
-        if (keyData == (Keys.Control | Keys.D4)) { mainTabs.SelectedTab = shoppingPage; return true; }
-        if (keyData == (Keys.Control | Keys.D5)) { mainTabs.SelectedTab = historyPage; return true; }
-        if (keyData == (Keys.Control | Keys.D6)) { mainTabs.SelectedTab = aboutPage; return true; }
+        if (keyData == (Keys.Control | Keys.D2)) { mainTabs.SelectedTab = resinPage; return true; }
+        if (keyData == (Keys.Control | Keys.D3)) { mainTabs.SelectedTab = nozzlePage; return true; }
+        if (keyData == (Keys.Control | Keys.D4)) { mainTabs.SelectedTab = overviewPage; return true; }
+        if (keyData == (Keys.Control | Keys.D5)) { mainTabs.SelectedTab = shoppingPage; return true; }
+        if (keyData == (Keys.Control | Keys.D6)) { mainTabs.SelectedTab = historyPage; return true; }
+        if (keyData == (Keys.Control | Keys.D7)) { mainTabs.SelectedTab = aboutPage; return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
 }

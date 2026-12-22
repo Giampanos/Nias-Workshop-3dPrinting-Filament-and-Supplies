@@ -9,10 +9,11 @@ namespace NiasWorkshop;
 internal sealed class CsvImportResult
 {
     public List<Spool> Spools { get; } = new();
+    public List<ResinBottle> ResinBottles { get; } = new();
     public List<NozzleStock> Nozzles { get; } = new();
     public List<string> Errors { get; } = new();
     public int RowsRead { get; set; }
-    public int RowCount => Spools.Count + Nozzles.Count;
+    public int RowCount => Spools.Count + ResinBottles.Count + Nozzles.Count;
 }
 
 // CSV parsing for the same format the app exports.
@@ -58,7 +59,9 @@ internal static class ImportService
             {
                 if (InventoryOperations.IsFilamentCategory(category))
                     result.Spools.Add(ReadSpool(row, columns));
-                else if (category.Equals("Nozzle", StringComparison.OrdinalIgnoreCase))
+                else if (InventoryOperations.IsResinCategory(category))
+                    result.ResinBottles.Add(ReadResinBottle(row, columns));
+                else if (InventoryOperations.IsNozzleCategory(category))
                     result.Nozzles.Add(ReadNozzle(row, columns));
                 else
                     result.Errors.Add($"Row {lineNumber}: unknown category “{category}”.");
@@ -70,7 +73,7 @@ internal static class ImportService
         }
 
         if (result.RowCount == 0 && result.Errors.Count == 0)
-            result.Errors.Add("The file contains no filament or nozzle rows.");
+            result.Errors.Add("The file contains no filament, resin or nozzle rows.");
         return result;
     }
 
@@ -123,6 +126,56 @@ internal static class ImportService
         SpoolInventory.ApplyExplicitEdit(spool, remainings, weight);
         if (quantity == 0) SpoolInventory.SetQuantity(spool, 0);
         return spool;
+    }
+
+    private static ResinBottle ReadResinBottle(List<string> row, Dictionary<string, int> columns)
+    {
+        var brand = Cell(row, columns, "brand").Trim();
+        var type = Cell(row, columns, "type").Trim();
+        if (brand.Length == 0 && type.Length == 0)
+            throw new FormatException("resin rows need a brand or type.");
+        var weight = ParseInt(Cell(row, columns, "spoolweightgrams"), 1000);
+        weight = Math.Min(100000, Math.Max(1, weight));
+        var quantity = Math.Min(100000, Math.Max(0, ParseInt(Cell(row, columns, "quantity"), 1)));
+        var remainings = new List<int>();
+        var perBottle = Cell(row, columns, "spoolremainings");
+        if (!string.IsNullOrWhiteSpace(perBottle))
+        {
+            foreach (var part in perBottle.Split([';', '|'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!int.TryParse(part.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var grams))
+                    throw new FormatException($"“{part.Trim()}” is not a valid bottle remaining value.");
+                remainings.Add(Math.Min(weight, Math.Max(0, grams)));
+            }
+        }
+        if (remainings.Count == 0)
+        {
+            var open = ParseInt(Cell(row, columns, "openspoolremaininggrams"), -1);
+            var total = ParseInt(Cell(row, columns, "totalremaininggrams"), -1);
+            var starting = open >= 0 ? open : total >= 0 ? total / Math.Max(1, quantity) : weight;
+            starting = Math.Min(weight, Math.Max(0, starting));
+            remainings.AddRange(Enumerable.Repeat(starting, quantity));
+        }
+        else if (quantity > remainings.Count)
+        {
+            remainings.AddRange(Enumerable.Repeat(weight, quantity - remainings.Count));
+        }
+        else if (remainings.Count > quantity)
+        {
+            remainings = remainings.Take(quantity).ToList();
+        }
+        var bottle = new ResinBottle
+        {
+            Brand = brand.Length == 0 ? "Other" : brand,
+            Type = type.Length == 0 ? ReferenceCatalog.DefaultResinTypeForBrand(brand) : type,
+            Color = DefaultIfEmpty(Cell(row, columns, "color"), "Black"),
+            PricePerBottle = ParseDecimal(Cell(row, columns, "priceeach")),
+            Notes = Cell(row, columns, "notes").Trim(),
+            AddedAt = DateTime.UtcNow.ToString("O")
+        };
+        ResinBottleInventory.ApplyExplicitEdit(bottle, remainings, weight);
+        if (quantity == 0) ResinBottleInventory.SetQuantity(bottle, 0);
+        return bottle;
     }
 
     private static NozzleStock ReadNozzle(List<string> row, Dictionary<string, int> columns)

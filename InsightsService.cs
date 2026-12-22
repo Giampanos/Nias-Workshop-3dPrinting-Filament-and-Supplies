@@ -32,12 +32,30 @@ internal static class InsightsService
         var remaining = spool.SpoolRemainings is { Count: > 0 }
             ? spool.SpoolRemainings.Sum(r => (long)Math.Max(0, r))
             : Math.Max(0, spool.RemainingGrams) * (long)Math.Max(0, spool.Quantity);
-        var rate = DailyUsage(history, spool.Brand, spool.Type, spool.Color, now, ForecastWindowDays);
+        var rate = DailyUsage(history, spool.Brand, spool.Type, spool.Color, now, ForecastWindowDays, "Filament");
+        return BuildForecast(remaining, rate, now);
+    }
+
+    public static RunOutForecast Forecast(ResinBottle bottle, IEnumerable<HistoryEvent>? history, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        var remaining = bottle.BottleRemainings is { Count: > 0 }
+            ? bottle.BottleRemainings.Sum(r => (long)Math.Max(0, r))
+            : Math.Max(0, bottle.RemainingGrams) * (long)Math.Max(0, bottle.Quantity);
+        var rate = DailyUsage(history, bottle.Brand, bottle.Type, bottle.Color, now, ForecastWindowDays, "Resin");
+        return BuildForecast(remaining, rate, now);
+    }
+
+    private static RunOutForecast BuildForecast(long remaining, double rate, DateTime now)
+    {
         DateTime? runOut = rate > 0 && remaining > 0 ? now.AddDays(remaining / rate) : null;
         return new RunOutForecast { RemainingGrams = remaining, GramsPerDay = rate, RunOutUtc = runOut };
     }
 
-    public static double DailyUsage(IEnumerable<HistoryEvent>? history, string? brand, string? type, string? color, DateTime nowUtc, int windowDays = ForecastWindowDays)
+    public static double DailyUsage(IEnumerable<HistoryEvent>? history, string? brand, string? type, string? color, DateTime nowUtc, int windowDays = ForecastWindowDays) =>
+        DailyUsage(history, brand, type, color, nowUtc, windowDays, null);
+
+    private static double DailyUsage(IEnumerable<HistoryEvent>? history, string? brand, string? type, string? color, DateTime nowUtc, int windowDays, string? category)
     {
         if (history is null || windowDays <= 0) return 0;
         var since = nowUtc.AddDays(-windowDays);
@@ -48,6 +66,11 @@ internal static class InsightsService
             if (!IsUsageEvent(entry) || entry.Grams <= 0) continue;
             var timestamp = HistoryOperations.ParseTimestampUtc(entry.TimestampUtc);
             if (timestamp is null || timestamp < since || timestamp > until) continue;
+            if (category is not null)
+            {
+                var isResin = string.Equals((entry.Category ?? "").Trim(), "Resin", StringComparison.OrdinalIgnoreCase);
+                if (category == "Resin" ? !isResin : isResin) continue;
+            }
             if (!InventoryOperations.SameText(entry.Brand, brand) ||
                 !InventoryOperations.SameText(entry.Type, type) ||
                 !InventoryOperations.SameText(entry.Color, color)) continue;
@@ -84,6 +107,9 @@ internal static class InsightsService
 
     public static decimal CostPerGram(Spool spool) =>
         spool.SpoolWeightGrams > 0 ? Math.Max(0m, spool.PricePerSpool) / spool.SpoolWeightGrams : 0m;
+
+    public static decimal CostPerGram(ResinBottle bottle) =>
+        bottle.BottleWeightGrams > 0 ? Math.Max(0m, bottle.PricePerBottle) / bottle.BottleWeightGrams : 0m;
 
     public static string RunOutText(RunOutForecast forecast) =>
         forecast.RunOutUtc is null

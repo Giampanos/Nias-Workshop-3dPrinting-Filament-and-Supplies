@@ -14,7 +14,7 @@ internal static class AboutInfo
     public const string ReleasesUrl = AppInfo.RepositoryUrl + "/releases/latest";
     public const string SigningPolicyUrl = AppInfo.RepositoryUrl + "/blob/main/CODE_SIGNING_POLICY.md";
     public const string LicenseUrl = AppInfo.RepositoryUrl + "/blob/main/LICENSE";
-    public const string Tagline = "Portable filament, nozzle and shopping inventory stored inside one EXE.";
+    public const string Tagline = "Portable filament, SLA resin, nozzle and shopping inventory stored inside one EXE.";
 
     public static string FormatVersion(string version, string fileVersion)
     {

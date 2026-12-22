@@ -969,4 +969,221 @@ internal static class CatalogData
             "PLA", "PETG", "ABS", "ASA", "TPU", "PA6 / Nylon", "PA12", "PC", "PVA", "Support material", "Other",
         ],
     };
+
+    // SLA / MSLA resin vendor snapshot. Product-line and color names are taken
+    // from vendor product pages and resin catalog directories; they are offline
+    // suggestions and can be overridden by typing any custom value.
+    public static readonly string[] ResinBrands =
+    [
+        "3D Materials",
+        "3D Prima",
+        "3D Systems",
+        "AmeraLabs",
+        "Antinsky",
+        "Anycubic",
+        "ApplyLabWork",
+        "Copymaster3D",
+        "Cretbee",
+        "Creality",
+        "Deeplee",
+        "Elegoo",
+        "EPAX",
+        "eSUN",
+        "Flashforge",
+        "FormFutura",
+        "Formlabs",
+        "GratKit",
+        "Hatchbox",
+        "Inslogic",
+        "Jamg He",
+        "Liqcreate",
+        "LOCTITE",
+        "MatterHackers",
+        "Monoprice",
+        "Monocure",
+        "Nova3D",
+        "Peopoly",
+        "Phrozen",
+        "Polymaker",
+        "PrimaCreator",
+        "Prusament",
+        "QIDI",
+        "Resione",
+        "Siraya Tech",
+        "Sunlu",
+        "Voxelab",
+        "Other"
+    ];
+
+    public static readonly Dictionary<string, string[]> ResinTypesByBrand = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["3D Materials"] = [
+            "Standard", "ABS-Like", "Flexible", "High Detail", "Other",
+        ],
+        ["3D Prima"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Flexible", "Castable", "Other",
+        ],
+        ["3D Systems"] = [
+            "Figure 4 Standard", "Figure 4 Tough", "Figure 4 Rigid", "Figure 4 Flexible", "Figure 4 Clear",
+            "Figure 4 Jewelry", "Figure 4 Dental", "Figure 4 High Temp", "Other",
+        ],
+        ["AmeraLabs"] = [
+            "AMD-101 Standard", "AMD-102 High Detail", "AMD-103 ABS-Like", "AMD-105 Water-Washable",
+            "AMD-106 Flexible", "AMD-109 Castable", "AMD-115 Sculpt", "Other",
+        ],
+        ["Antinsky"] = [
+            "Standard", "Water-Washable", "ABS-Like", "Tough", "Flexible", "8K High Detail", "Castable", "Other",
+        ],
+        ["Anycubic"] = [
+            "Standard V2", "ABS-Like 2.0", "ABS-Like 3.0", "Water-Wash", "Water-Wash ABS-Like 3.0",
+            "Tough 2.0", "High Speed 2.0", "Plant-Based", "High Detail", "Flexible", "Castable", "Basic",
+            "UV Sensitive", "Other",
+        ],
+        ["ApplyLabWork"] = [
+            "Standard", "ABS-Like", "Tough", "Flexible", "Castable", "Dental", "Other",
+        ],
+        ["Copymaster3D"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Flexible", "Castable", "High Detail", "Other",
+        ],
+        ["Cretbee"] = [
+            "Standard", "ABS-Like", "Water-Washable", "High Detail", "Flexible", "Castable", "Other",
+        ],
+        ["Creality"] = [
+            "Standard", "ABS-Like", "Elastic", "High-Temperature", "Water-Washable", "Standard Rigid",
+            "Low Odor", "Other",
+        ],
+        ["Deeplee"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Tough", "Flexible", "High Detail", "Castable", "Other",
+        ],
+        ["Elegoo"] = [
+            "Standard", "Water-Washable", "ABS-Like", "Plant-Based", "Tough", "8K", "ABS-Like V2",
+            "ABS-Like V3", "Flexible", "Castable", "High Speed", "Other",
+        ],
+        ["EPAX"] = [
+            "Standard", "ABS-Like", "Tough", "Water-Washable", "Flexible", "High Detail", "Castable", "Other",
+        ],
+        ["eSUN"] = [
+            "eResin-PLA Pro", "W200 Water-Washable", "W300 Water-Washable", "S200 Standard", "S300 Standard",
+            "A200 ABS-Like", "MA100", "HS100 High Speed", "Hard-Tough", "PM200", "PA100",
+            "HT100 High Temperature", "Jewelry Casting", "eResin-Flex", "Elastomer", "Other",
+        ],
+        ["Flashforge"] = [
+            "Standard", "ABS-Like", "Water-Washable", "High Detail", "Flexible", "Castable", "Other",
+        ],
+        ["FormFutura"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Tough", "Flexible", "Castable", "High Detail", "Other",
+        ],
+        ["Formlabs"] = [
+            "Standard", "Tough 2000", "Tough 1500", "Durable", "Flexible 80A", "Flexible 50A", "Clear",
+            "Gray", "Draft", "High Temp", "Castable Wax", "Dental Model", "Dental LT Clear",
+            "Surgical Guide", "BioMed", "Ceramic", "Other",
+        ],
+        ["GratKit"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Tough", "Flexible", "High Detail", "Other",
+        ],
+        ["Hatchbox"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Tough", "Flexible", "Castable", "Other",
+        ],
+        ["Inslogic"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Tough", "Flexible", "High Detail", "Castable", "Other",
+        ],
+        ["Jamg He"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Tough", "Flexible", "High Detail", "Castable", "Other",
+        ],
+        ["Liqcreate"] = [
+            "Standard", "ABS-Like", "Tough", "Flexible", "Clear", "Castable", "Dental", "Engineering",
+            "High Temp", "Other",
+        ],
+        ["LOCTITE"] = [
+            "Standard", "ABS-Like", "Tough", "Flexible", "High Detail", "Castable", "Other",
+        ],
+        ["MatterHackers"] = [
+            "MH Build Standard", "MH Build ABS-Like", "MH Build Water-Washable", "MH Build Tough",
+            "MH Build Flexible", "MH Build Castable", "Other",
+        ],
+        ["Monoprice"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Tough", "Flexible", "Other",
+        ],
+        ["Monocure"] = [
+            "Standard", "ABS-Like", "Tough", "Flexible", "Castable", "High Detail", "Other",
+        ],
+        ["Nova3D"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Tough", "Flexible", "High Detail", "Other",
+        ],
+        ["Peopoly"] = [
+            "Standard", "ABS-Like", "Tough", "Flexible", "Castable", "High Detail", "Other",
+        ],
+        ["Phrozen"] = [
+            "Aqua 8K", "Aqua 4K", "Aqua Hyperfine", "Aqua Macaroon", "Aqua Clear Plus", "Aqua Mist Grey",
+            "Aqua Oat White", "Aqua Xmas", "Aqua Neon", "Aqua TR250", "Sculpt", "Flex", "Cast", "RPG",
+            "Wasabi", "BJD", "Standard", "Other",
+        ],
+        ["Polymaker"] = [
+            "Standard", "ABS-Like", "Tough", "Flexible", "Water-Washable", "Castable", "High Detail", "Other",
+        ],
+        ["PrimaCreator"] = [
+            "Standard", "ABS-Like", "Tough", "Flexible", "Water-Washable", "Castable", "Other",
+        ],
+        ["Prusament"] = [
+            "Resin Model+", "Resin Tough", "Resin Flexible", "Resin Ceramic", "Resin Castable",
+            "Resin Dental", "Other",
+        ],
+        ["QIDI"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Tough", "Flexible", "High Detail", "Other",
+        ],
+        ["Resione"] = [
+            "Standard", "ABS-Like", "Tough", "Flexible", "Castable", "High Detail", "Other",
+        ],
+        ["Siraya Tech"] = [
+            "Cast", "Fast ABS-Like", "Build", "Simple", "Simple V2", "Blu Tough", "Tenacious", "Sculpt",
+            "Standard", "Flexible", "Other",
+        ],
+        ["Sunlu"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Tough", "Flexible", "High Detail", "Castable", "Other",
+        ],
+        ["Voxelab"] = [
+            "Standard", "ABS-Like", "Water-Washable", "Tough", "Flexible", "Other",
+        ],
+        ["Other"] = [
+            "Standard", "ABS-Like", "Water-Washable", "High Detail", "Tough", "Flexible", "Castable", "Other",
+        ],
+    };
+
+    public static readonly Dictionary<string, string[]> ResinColorsByBrand = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Anycubic"] = [
+            "Gray", "White", "Black", "Clear", "Clear Blue", "Clear Green", "Clear Red", "Translucent Blue",
+            "Translucent Red", "Translucent Green", "Translucent Yellow", "Light Beige", "Beige", "Smoky Black",
+            "Crimson Clay", "Mint Green", "Maroon", "HD Gray", "Other / custom",
+        ],
+        ["Elegoo"] = [
+            "Gray", "Black", "White", "Clear", "Clear Blue", "Clear Green", "Clear Red", "Translucent",
+            "Translucent Blue", "Translucent Green", "Translucent Red", "Translucent Yellow", "Beige",
+            "Light Beige", "Maroon", "Mint Green", "Smoky Black", "Other / custom",
+        ],
+        ["eSUN"] = [
+            "Black", "White", "Gray", "Clear", "Clear Blue", "Clear Green", "Clear Red", "Translucent",
+            "Translucent Blue", "Beige", "Skin Tone", "Other / custom",
+        ],
+        ["Formlabs"] = [
+            "Gray", "Black", "White", "Clear", "Amber", "Other / custom",
+        ],
+        ["Phrozen"] = [
+            "Gray", "White", "Black", "Clear", "Clear Plus", "Mist Gray", "Oat White", "Aqua Blue",
+            "Macaroon Pink", "Translucent", "Other / custom",
+        ],
+        ["Prusament"] = [
+            "Ultra Violet", "Bright Yellow", "Bright Magenta", "Anthracite Gray", "Prusa Orange",
+            "Rich Black", "Alabaster White", "Other / custom",
+        ],
+        ["Siraya Tech"] = [
+            "Black", "Obsidian Black", "Nylon Black", "Lava Black", "Smoky Black", "Gray", "Sonic Gray",
+            "Aqua Gray", "White", "Clear", "Purple", "True Blue", "Royal Blue", "Emerald Blue", "Blue",
+            "Green", "Yellow", "Red", "Other / custom",
+        ],
+        ["Sunlu"] = [
+            "Black", "White", "Gray", "Clear", "Translucent Blue", "Translucent Green", "Translucent Red",
+            "Beige", "Skin Tone", "Other / custom",
+        ],
+    };
 }

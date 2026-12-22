@@ -16,8 +16,8 @@ internal sealed class BackupForm : Form
         int S(int value) => Math.Max(1, (int)Math.Round(value * uiScale));
 
         Text = "Inventory backups";
-        ClientSize = new Size(620, 440);
-        MinimumSize = new Size(540, 340);
+        ClientSize = new Size(700, 440);
+        MinimumSize = new Size(600, 340);
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = false;
@@ -100,10 +100,11 @@ internal sealed class BackupForm : Form
             TextRenderer.DrawText(e.Graphics, e.SubItem?.Text ?? "", list.Font, bounds,
                 selected ? (e.ColumnIndex == 0 ? Theme.Accent : Theme.Text) : Theme.SoftText, flags);
         };
-        list.Columns.Add("Saved", S(210));
-        list.Columns.Add("Filament", S(78), HorizontalAlignment.Right);
-        list.Columns.Add("Nozzles", S(78), HorizontalAlignment.Right);
-        list.Columns.Add("Shopping", S(88), HorizontalAlignment.Right);
+        list.Columns.Add("Saved", S(190));
+        list.Columns.Add("Filament", S(74), HorizontalAlignment.Right);
+        list.Columns.Add("Resin", S(66), HorizontalAlignment.Right);
+        list.Columns.Add("Nozzles", S(76), HorizontalAlignment.Right);
+        list.Columns.Add("Shopping", S(82), HorizontalAlignment.Right);
         list.Columns.Add("Generation", S(88), HorizontalAlignment.Right);
         foreach (var backup in backups)
         {
@@ -112,6 +113,7 @@ internal sealed class BackupForm : Form
                 : "Unknown date";
             var item = new ListViewItem(savedText) { Tag = backup };
             item.SubItems.Add((backup.Data.Spools?.Count ?? 0).ToString());
+            item.SubItems.Add((backup.Data.ResinBottles?.Count ?? 0).ToString());
             item.SubItems.Add((backup.Data.Nozzles?.Count ?? 0).ToString());
             item.SubItems.Add((backup.Data.ShoppingList?.Count ?? 0).ToString());
             item.SubItems.Add(backup.Generation.ToString());
@@ -170,10 +172,10 @@ internal sealed class BackupForm : Form
     // dark owner-drawn header covers the whole list (no light strip at right).
     private void FitColumns()
     {
-        if (list.Columns.Count < 5) return;
+        if (list.Columns.Count < 6) return;
         var scale = DpiLayout.SystemScale();
         int Px(int value) => Math.Max(1, (int)Math.Round(value * scale));
-        var widths = new[] { 210, 78, 78, 88 };
+        var widths = new[] { 190, 74, 66, 76, 82 };
         var fixedWidth = 0;
         for (var i = 0; i < widths.Length; i++)
         {
@@ -183,7 +185,7 @@ internal sealed class BackupForm : Form
         }
         var available = Math.Max(0, list.ClientSize.Width - 2);
         var last = Math.Max(Px(88), available - fixedWidth);
-        if (list.Columns[4].Width != last) list.Columns[4].Width = last;
+        if (list.Columns[5].Width != last) list.Columns[5].Width = last;
     }
 
     private static int ScaleFor(Graphics graphics, int value) =>

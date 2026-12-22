@@ -26,6 +26,7 @@ internal static class HistoryOperations
     public const int MaxEvents = 500;
     public const string TypeUsed = "Used";
     public const string TypeSpoolFinished = "SpoolFinished";
+    public const string TypeBottleFinished = "BottleFinished";
     public const string TypePurchase = "Purchase";
     public const string TypeRestore = "Restore";
     public const string TypeAdded = "Added";
@@ -74,10 +75,13 @@ internal static class HistoryOperations
             }
             month.FilamentUsedGrams = Math.Max(0, month.FilamentUsedGrams);
             month.FilamentUseEvents = Math.Max(0, month.FilamentUseEvents);
+            month.ResinUsedGrams = Math.Max(0, month.ResinUsedGrams);
+            month.ResinUseEvents = Math.Max(0, month.ResinUseEvents);
             month.PurchaseSpend = Math.Max(0m, month.PurchaseSpend);
             month.PurchaseEvents = Math.Max(0, month.PurchaseEvents);
         }
         totals.TotalFilamentUsedGrams = Math.Max(0, totals.TotalFilamentUsedGrams);
+        totals.TotalResinUsedGrams = Math.Max(0, totals.TotalResinUsedGrams);
         totals.TotalPurchaseSpend = Math.Max(0m, totals.TotalPurchaseSpend);
         totals.PurchaseCount = Math.Max(0, totals.PurchaseCount);
 
@@ -163,29 +167,77 @@ internal static class HistoryOperations
         return Add(data, entry);
     }
 
+    public static HistoryEvent RecordResinUsed(InventoryData data, ResinBottle bottle, int grams, int bottleIndex, DateTime? timestamp = null)
+    {
+        grams = Math.Max(0, grams);
+        var entry = new HistoryEvent
+        {
+            TimestampUtc = FormatTimestamp(timestamp),
+            EventType = TypeUsed,
+            Category = "Resin",
+            Brand = bottle.Brand,
+            Type = bottle.Type,
+            Color = bottle.Color,
+            Grams = grams,
+            Quantity = 1,
+            Summary = $"Used {grams:N0} g of {bottle.Brand} {bottle.Type} · {bottle.Color} (bottle {bottleIndex + 1})",
+            Notes = bottleIndex == 0 ? "Open bottle" : ""
+        };
+        return Add(data, entry);
+    }
+
+    public static HistoryEvent RecordResinFinished(InventoryData data, ResinBottle bottle, int remainingGrams, int bottleIndex, DateTime? timestamp = null)
+    {
+        remainingGrams = Math.Max(0, remainingGrams);
+        var entry = new HistoryEvent
+        {
+            TimestampUtc = FormatTimestamp(timestamp),
+            EventType = TypeBottleFinished,
+            Category = "Resin",
+            Brand = bottle.Brand,
+            Type = bottle.Type,
+            Color = bottle.Color,
+            Grams = remainingGrams,
+            Quantity = 1,
+            Summary = $"Finished bottle of {bottle.Brand} {bottle.Type} · {bottle.Color} ({remainingGrams:N0} g remaining, bottle {bottleIndex + 1})"
+        };
+        return Add(data, entry);
+    }
+
     public static HistoryEvent RecordPurchase(InventoryData data, ShoppingPurchaseResult result, DateTime? timestamp = null)
     {
         var item = result.PurchasedItem;
         var isFilament = result.IsFilament || result.AddedSpool is not null || result.MergedSpool is not null;
+        var isResin = !isFilament && (result.IsResin || result.AddedResin is not null || result.MergedResin is not null);
         var purchasedQuantity = result.PurchasedQuantity > 0
             ? result.PurchasedQuantity
             : isFilament
                 ? result.AddedSpool?.Quantity ?? result.MergedSpool?.Quantity ?? 0
-                : result.AddedNozzle?.Quantity ?? result.MergedNozzle?.Quantity ?? 0;
+                : isResin
+                    ? result.AddedResin?.Quantity ?? result.MergedResin?.Quantity ?? 0
+                    : result.AddedNozzle?.Quantity ?? result.MergedNozzle?.Quantity ?? 0;
         var quantity = Math.Max(0, purchasedQuantity);
         var unitPrice = item is null ? 0m : InventoryOperations.ShoppingItemUnitPrice(item);
         var brand = isFilament
             ? (result.AddedSpool ?? result.MergedSpool)?.Brand ?? ""
-            : (result.AddedNozzle ?? result.MergedNozzle)?.PrinterBrand ?? "";
+            : isResin
+                ? (result.AddedResin ?? result.MergedResin)?.Brand ?? ""
+                : (result.AddedNozzle ?? result.MergedNozzle)?.PrinterBrand ?? "";
         var type = isFilament
             ? (result.AddedSpool ?? result.MergedSpool)?.Type ?? ""
-            : (result.AddedNozzle ?? result.MergedNozzle)?.System ?? "";
-        var color = isFilament ? (result.AddedSpool ?? result.MergedSpool)?.Color ?? "" : "";
+            : isResin
+                ? (result.AddedResin ?? result.MergedResin)?.Type ?? ""
+                : (result.AddedNozzle ?? result.MergedNozzle)?.System ?? "";
+        var color = isFilament
+            ? (result.AddedSpool ?? result.MergedSpool)?.Color ?? ""
+            : isResin
+                ? (result.AddedResin ?? result.MergedResin)?.Color ?? ""
+                : "";
         var entry = new HistoryEvent
         {
             TimestampUtc = FormatTimestamp(timestamp),
             EventType = TypePurchase,
-            Category = isFilament ? "Filament" : "Nozzle",
+            Category = isFilament ? "Filament" : isResin ? "Resin" : "Nozzle",
             Brand = brand,
             Type = type,
             Color = color,
@@ -193,7 +245,9 @@ internal static class HistoryOperations
             Amount = Math.Max(0m, unitPrice) * quantity,
             Summary = isFilament
                 ? $"Purchased {quantity} spool{(quantity == 1 ? "" : "s")} of {brand} {type} · {color}"
-                : $"Purchased {quantity} nozzle{(quantity == 1 ? "" : "s")} of {brand} {type}",
+                : isResin
+                    ? $"Purchased {quantity} bottle{(quantity == 1 ? "" : "s")} of {brand} {type} · {color}"
+                    : $"Purchased {quantity} nozzle{(quantity == 1 ? "" : "s")} of {brand} {type}",
             Notes = item?.Notes ?? ""
         };
         return Add(data, entry);
@@ -247,6 +301,17 @@ internal static class HistoryOperations
             .ToList();
     }
 
+    public static List<HistoryEvent> RecentFinishedResin(InventoryData data, int limit = 10)
+    {
+        if (data.History is null || limit <= 0) return new List<HistoryEvent>();
+        return data.History
+            .Where(entry => string.Equals(entry.EventType, TypeBottleFinished, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(entry => ParseTimestampUtc(entry.TimestampUtc) ?? DateTime.MinValue)
+            .ThenByDescending(entry => entry.TimestampUtc ?? "", StringComparer.Ordinal)
+            .Take(limit)
+            .ToList();
+    }
+
     public static List<FilamentUsageMonth> FilamentUsageByMonth(InventoryData data)
     {
         var totals = EnsureTotals(data);
@@ -258,6 +323,21 @@ internal static class HistoryOperations
                 Month = pair.Key,
                 Grams = pair.Value.FilamentUsedGrams,
                 Events = pair.Value.FilamentUseEvents
+            })
+            .ToList();
+    }
+
+    public static List<FilamentUsageMonth> ResinUsageByMonth(InventoryData data)
+    {
+        var totals = EnsureTotals(data);
+        return totals.Months
+            .Where(pair => pair.Value is not null && pair.Value.ResinUseEvents > 0)
+            .OrderByDescending(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new FilamentUsageMonth
+            {
+                Month = pair.Key,
+                Grams = pair.Value.ResinUsedGrams,
+                Events = pair.Value.ResinUseEvents
             })
             .ToList();
     }
@@ -278,6 +358,8 @@ internal static class HistoryOperations
     }
 
     public static long TotalFilamentUsed(InventoryData data) => EnsureTotals(data).TotalFilamentUsedGrams;
+
+    public static long TotalResinUsed(InventoryData data) => EnsureTotals(data).TotalResinUsedGrams;
 
     public static decimal TotalPurchaseSpend(InventoryData data) => EnsureTotals(data).TotalPurchaseSpend;
 
@@ -303,6 +385,7 @@ internal static class HistoryOperations
 
     private static bool IsEmpty(HistoryTotals totals) =>
         totals.TotalFilamentUsedGrams == 0 &&
+        totals.TotalResinUsedGrams == 0 &&
         totals.TotalPurchaseSpend == 0m &&
         totals.PurchaseCount == 0 &&
         totals.Months.Count == 0;
@@ -337,11 +420,23 @@ internal static class HistoryOperations
         if (isUsed)
         {
             var grams = Math.Max(0, entry.Grams);
-            totals.TotalFilamentUsedGrams += grams;
-            if (month is not null)
+            if (IsResinEntry(entry))
             {
-                month.FilamentUsedGrams += grams;
-                month.FilamentUseEvents++;
+                totals.TotalResinUsedGrams += grams;
+                if (month is not null)
+                {
+                    month.ResinUsedGrams += grams;
+                    month.ResinUseEvents++;
+                }
+            }
+            else
+            {
+                totals.TotalFilamentUsedGrams += grams;
+                if (month is not null)
+                {
+                    month.FilamentUsedGrams += grams;
+                    month.FilamentUseEvents++;
+                }
             }
         }
         else
@@ -357,6 +452,9 @@ internal static class HistoryOperations
         }
     }
 
+    private static bool IsResinEntry(HistoryEvent entry) =>
+        string.Equals((entry.Category ?? "").Trim(), "Resin", StringComparison.OrdinalIgnoreCase);
+
     private static void Subtract(HistoryTotals totals, HistoryEvent entry)
     {
         if (totals.Months is null) totals.Months = new Dictionary<string, MonthHistoryTotals>();
@@ -371,11 +469,23 @@ internal static class HistoryOperations
         if (isUsed)
         {
             var grams = Math.Max(0, entry.Grams);
-            totals.TotalFilamentUsedGrams = Math.Max(0, totals.TotalFilamentUsedGrams - grams);
-            if (month is not null)
+            if (IsResinEntry(entry))
             {
-                month.FilamentUsedGrams = Math.Max(0, month.FilamentUsedGrams - grams);
-                month.FilamentUseEvents = Math.Max(0, month.FilamentUseEvents - 1);
+                totals.TotalResinUsedGrams = Math.Max(0, totals.TotalResinUsedGrams - grams);
+                if (month is not null)
+                {
+                    month.ResinUsedGrams = Math.Max(0, month.ResinUsedGrams - grams);
+                    month.ResinUseEvents = Math.Max(0, month.ResinUseEvents - 1);
+                }
+            }
+            else
+            {
+                totals.TotalFilamentUsedGrams = Math.Max(0, totals.TotalFilamentUsedGrams - grams);
+                if (month is not null)
+                {
+                    month.FilamentUsedGrams = Math.Max(0, month.FilamentUsedGrams - grams);
+                    month.FilamentUseEvents = Math.Max(0, month.FilamentUseEvents - 1);
+                }
             }
         }
         else
@@ -392,6 +502,7 @@ internal static class HistoryOperations
 
         if (monthKey is not null && month is not null &&
             month.FilamentUsedGrams == 0 && month.FilamentUseEvents == 0 &&
+            month.ResinUsedGrams == 0 && month.ResinUseEvents == 0 &&
             month.PurchaseSpend == 0m && month.PurchaseEvents == 0)
         {
             totals.Months.Remove(monthKey);

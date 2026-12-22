@@ -18,12 +18,16 @@ public sealed class LowStockSettings
 {
     public int FilamentQuantityThreshold { get; set; } = 1;
     public int FilamentRemainingPercent { get; set; } = 20;
+    public int ResinQuantityThreshold { get; set; } = 1;
+    public int ResinRemainingPercent { get; set; } = 20;
     public int NozzleQuantityThreshold { get; set; } = 1;
 
     public LowStockSettings Clone() => new()
     {
         FilamentQuantityThreshold = FilamentQuantityThreshold,
         FilamentRemainingPercent = FilamentRemainingPercent,
+        ResinQuantityThreshold = ResinQuantityThreshold,
+        ResinRemainingPercent = ResinRemainingPercent,
         NozzleQuantityThreshold = NozzleQuantityThreshold
     };
 
@@ -31,6 +35,8 @@ public sealed class LowStockSettings
     {
         FilamentQuantityThreshold = Math.Min(100000, Math.Max(0, FilamentQuantityThreshold));
         FilamentRemainingPercent = Math.Min(100, Math.Max(1, FilamentRemainingPercent));
+        ResinQuantityThreshold = Math.Min(100000, Math.Max(0, ResinQuantityThreshold));
+        ResinRemainingPercent = Math.Min(100, Math.Max(1, ResinRemainingPercent));
         NozzleQuantityThreshold = Math.Min(100000, Math.Max(0, NozzleQuantityThreshold));
     }
 
@@ -43,6 +49,17 @@ public sealed class LowStockSettings
             : Math.Max(0, spool.RemainingGrams);
         return spool.SpoolWeightGrams > 0 &&
                totalRemaining <= spool.SpoolWeightGrams * (FilamentRemainingPercent / 100.0);
+    }
+
+    public bool IsLowStock(ResinBottle bottle)
+    {
+        if (bottle.Quantity <= 0) return false;
+        if (bottle.Quantity <= ResinQuantityThreshold) return true;
+        var totalRemaining = bottle.BottleRemainings is { Count: > 0 }
+            ? bottle.BottleRemainings.Sum(r => (long)Math.Max(0, r))
+            : Math.Max(0, bottle.RemainingGrams);
+        return bottle.BottleWeightGrams > 0 &&
+               totalRemaining <= bottle.BottleWeightGrams * (ResinRemainingPercent / 100.0);
     }
 
     public bool IsLowStock(NozzleStock nozzle) =>
@@ -61,6 +78,8 @@ internal static class SettingsStore
             {
                 settings.FilamentQuantityThreshold = ReadInt(key.GetValue("LowStockFilamentQuantity"), settings.FilamentQuantityThreshold);
                 settings.FilamentRemainingPercent = ReadInt(key.GetValue("LowStockFilamentRemainingPercent"), settings.FilamentRemainingPercent);
+                settings.ResinQuantityThreshold = ReadInt(key.GetValue("LowStockResinQuantity"), settings.ResinQuantityThreshold);
+                settings.ResinRemainingPercent = ReadInt(key.GetValue("LowStockResinRemainingPercent"), settings.ResinRemainingPercent);
                 settings.NozzleQuantityThreshold = ReadInt(key.GetValue("LowStockNozzleQuantity"), settings.NozzleQuantityThreshold);
             }
         }
@@ -81,6 +100,8 @@ internal static class SettingsStore
             if (key is null) return;
             key.SetValue("LowStockFilamentQuantity", normalized.FilamentQuantityThreshold, RegistryValueKind.DWord);
             key.SetValue("LowStockFilamentRemainingPercent", normalized.FilamentRemainingPercent, RegistryValueKind.DWord);
+            key.SetValue("LowStockResinQuantity", normalized.ResinQuantityThreshold, RegistryValueKind.DWord);
+            key.SetValue("LowStockResinRemainingPercent", normalized.ResinRemainingPercent, RegistryValueKind.DWord);
             key.SetValue("LowStockNozzleQuantity", normalized.NozzleQuantityThreshold, RegistryValueKind.DWord);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.IO.IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)

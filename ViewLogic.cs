@@ -13,6 +13,12 @@ internal static class ViewLogic
                   .Where(spool => MatchesSpoolSearch(spool, search)),
             sortIndex);
 
+    public static List<ResinBottle> FilterResinBottles(IEnumerable<ResinBottle> source, string? search, int viewIndex, int sortIndex) =>
+        InventoryOperations.SortResinBottles(
+            source.Where(bottle => MatchesResinView(bottle, viewIndex))
+                  .Where(bottle => MatchesResinSearch(bottle, search)),
+            sortIndex);
+
     public static List<NozzleStock> FilterNozzles(IEnumerable<NozzleStock> source, string? search, int viewIndex, int sortIndex) =>
         InventoryOperations.SortNozzles(
             source.Where(nozzle => MatchesNozzleView(nozzle, viewIndex))
@@ -27,6 +33,9 @@ internal static class ViewLogic
     public static bool MatchesSpoolSearch(Spool spool, string? search) =>
         InventoryOperations.MatchesSearch(search, spool.Brand, spool.Type, spool.Color, spool.Diameter, spool.Notes);
 
+    public static bool MatchesResinSearch(ResinBottle bottle, string? search) =>
+        InventoryOperations.MatchesSearch(search, bottle.Brand, bottle.Type, bottle.Color, bottle.Notes);
+
     public static bool MatchesNozzleSearch(NozzleStock nozzle, string? search) =>
         InventoryOperations.MatchesSearch(search, nozzle.PrinterBrand, nozzle.System, nozzle.Diameter, nozzle.Material, nozzle.Notes);
 
@@ -38,6 +47,13 @@ internal static class ViewLogic
         1 => spool.Quantity <= 0,
         2 => true,
         _ => spool.Quantity > 0
+    };
+
+    public static bool MatchesResinView(ResinBottle bottle, int viewIndex) => viewIndex switch
+    {
+        1 => bottle.Quantity <= 0,
+        2 => true,
+        _ => bottle.Quantity > 0
     };
 
     public static bool MatchesNozzleView(NozzleStock nozzle, int viewIndex) => viewIndex switch

@@ -58,6 +58,8 @@
     <Compile Include="PrintService.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="ReferenceCatalog.cs" />
+    <Compile Include="ResinBottleInventory.cs" />
+    <Compile Include="ResinEditForm.cs" />
     <Compile Include="Settings.cs" />
     <Compile Include="SpoolEditForm.cs" />
     <Compile Include="SpoolInventory.cs" />

@@ -98,6 +98,57 @@ internal static class ReferenceCatalog
         _ => CommonColors
     };
 
+    public static readonly string[] ResinBrands = CatalogData.ResinBrands;
+
+    public static readonly string[] ResinTypes =
+    [
+        "Standard", "ABS-Like", "Water-Washable", "Water-Wash ABS-Like", "High Speed", "8K", "4K",
+        "High Detail", "Tough", "Flexible", "Castable", "Jewelry Casting", "Dental", "Dental Model",
+        "Dental Surgical Guide", "Ceramic", "Plant-Based", "Low Odor", "Low Shrinkage", "Sculpt",
+        "Clear", "Translucent", "Engineering", "Rigid", "High Temperature", "ESD", "Bio-Compatible",
+        "Gaming", "Miniature", "Other"
+    ];
+
+    private static readonly string[] CommonResinColors =
+    [
+        "Black", "White", "Gray", "Light Gray", "Dark Gray", "Smoky Black", "Translucent", "Clear",
+        "Clear Blue", "Clear Green", "Clear Red", "Blue", "Translucent Blue", "Light Blue", "Sky Blue",
+        "Navy Blue", "Green", "Translucent Green", "Olive Green", "Yellow", "Translucent Yellow", "Orange",
+        "Red", "Translucent Red", "Crimson", "Maroon", "Burgundy", "Pink", "Purple", "Lilac", "Beige",
+        "Skin Tone", "Light Beige", "Tan", "Brown", "Bronze", "Gold", "Silver", "Metallic Gray",
+        "Other / custom"
+    ];
+
+    public static string[] TypesForResinBrand(string brand)
+    {
+        if (!string.IsNullOrWhiteSpace(brand) &&
+            CatalogData.ResinTypesByBrand.TryGetValue(brand.Trim(), out var brandTypes))
+            return brandTypes;
+        return ResinTypes;
+    }
+
+    public static string DefaultResinTypeForBrand(string brand)
+    {
+        var normalized = (brand ?? "").Trim();
+        var types = TypesForResinBrand(normalized);
+        var preferred = normalized.ToLowerInvariant() switch
+        {
+            "anycubic" => "Standard V2",
+            "phrozen" => "Aqua 8K",
+            "prusament" => "Resin Model+",
+            _ => "Standard"
+        };
+        if (types.Contains(preferred, StringComparer.OrdinalIgnoreCase)) return preferred;
+        if (types.Contains("Standard", StringComparer.OrdinalIgnoreCase)) return "Standard";
+        return types.FirstOrDefault(type => !type.Equals("Other", StringComparison.OrdinalIgnoreCase)) ?? "Standard";
+    }
+
+    public static string[] ResinColorsForBrand(string brand)
+    {
+        var key = (brand ?? "").Trim();
+        return CatalogData.ResinColorsByBrand.TryGetValue(key, out var colors) ? colors : CommonResinColors;
+    }
+
     public static readonly string[] PrinterBrands =
     [
         "Bambu Lab", "Creality", "Prusa", "Anycubic", "Elegoo", "Flashforge", "QIDI", "Raise3D",

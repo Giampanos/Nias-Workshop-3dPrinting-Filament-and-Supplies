@@ -29,6 +29,7 @@ public sealed partial class MainForm
     private void RefreshViews()
     {
         dirtyPages.Add(filamentPage);
+        dirtyPages.Add(resinPage);
         dirtyPages.Add(nozzlePage);
         dirtyPages.Add(overviewPage);
         dirtyPages.Add(shoppingPage);
@@ -43,6 +44,7 @@ public sealed partial class MainForm
         if (page is not null && dirtyPages.Remove(page))
         {
             if (page == filamentPage) PopulateFilamentCards(filamentCards);
+            else if (page == resinPage) PopulateResinCards(resinCards);
             else if (page == nozzlePage) PopulateNozzleCards(nozzleCards);
             else if (page == overviewPage) PopulateOverviewList();
             else if (page == shoppingPage) PopulateShoppingCards();
@@ -85,6 +87,22 @@ public sealed partial class MainForm
         ReplaceListRows(cards, rows);
     }
 
+    private void PopulateResinCards(Panel cards)
+    {
+        var items = ViewLogic.FilterResinBottles(data.ResinBottles, searchBox.Text, viewCombo.SelectedIndex, sortCombo.SelectedIndex);
+        var rows = new List<Control> { SectionHeading("RESIN") };
+        if (items.Count == 0) rows.Add(OverviewEmptyRow(ViewLogic.EmptyMessage("resin", searchBox.Text, viewCombo.SelectedIndex)));
+        foreach (var bottle in items)
+            rows.Add(MakeOverviewRow("RESIN",
+                $"{bottle.Brand}  ·  {bottle.Type}  ·  {bottle.Color}",
+                ResinDetails(bottle),
+                bottle.Quantity, quantity => UpdateResinQuantity(bottle, quantity),
+                () => EditResin(bottle), () => DeleteResin(bottle), $"resin:{bottle.Id}",
+                "Use…", () => UseResin(bottle), "Finish bottle", () => FinishResinBottle(bottle), ResinProgress(bottle),
+                settings.ResinRemainingPercent));
+        ReplaceListRows(cards, rows);
+    }
+
     private void PopulateNozzleCards(Panel cards)
     {
         var items = ViewLogic.FilterNozzles(data.Nozzles, searchBox.Text, viewCombo.SelectedIndex, sortCombo.SelectedIndex);
@@ -116,6 +134,18 @@ public sealed partial class MainForm
                 spool.Quantity, quantity => UpdateSpoolQuantity(spool, quantity),
                 () => EditSpool(spool), () => DeleteSpool(spool), $"spool:{spool.Id}",
                 "Use…", () => UseFilament(spool), "Finish spool", () => FinishSpool(spool), SpoolProgress(spool)));
+
+        rows.Add(SectionHeading("RESIN"));
+        var bottles = ViewLogic.FilterResinBottles(data.ResinBottles, searchBox.Text, viewCombo.SelectedIndex, sortCombo.SelectedIndex);
+        if (bottles.Count == 0) rows.Add(OverviewEmptyRow(ViewLogic.EmptyMessage("resin", searchBox.Text, viewCombo.SelectedIndex)));
+        foreach (var bottle in bottles)
+            rows.Add(MakeOverviewRow("RESIN",
+                $"{bottle.Brand}  ·  {bottle.Type}  ·  {bottle.Color}",
+                ResinDetails(bottle),
+                bottle.Quantity, quantity => UpdateResinQuantity(bottle, quantity),
+                () => EditResin(bottle), () => DeleteResin(bottle), $"resin:{bottle.Id}",
+                "Use…", () => UseResin(bottle), "Finish bottle", () => FinishResinBottle(bottle), ResinProgress(bottle),
+                settings.ResinRemainingPercent));
 
         rows.Add(SectionHeading("NOZZLES"));
         var nozzles = ViewLogic.FilterNozzles(data.Nozzles, searchBox.Text, viewCombo.SelectedIndex, sortCombo.SelectedIndex);
@@ -161,6 +191,13 @@ public sealed partial class MainForm
         rows.Add(MakeHistoryRow("FILAMENT",
             $"{HistoryOperations.TotalFilamentUsed(data):N0} g used in total",
             $"{currentMonth}: {currentGrams:N0} g across {currentEvents} use event{(currentEvents == 1 ? "" : "s")}"));
+        var resinUsageByMonth = HistoryOperations.ResinUsageByMonth(data);
+        var resinMonthSummary = resinUsageByMonth.FirstOrDefault(month => month.Month == currentMonth);
+        var resinGrams = resinMonthSummary?.Grams ?? 0;
+        var resinEvents = resinMonthSummary?.Events ?? 0;
+        rows.Add(MakeHistoryRow("RESIN",
+            $"{HistoryOperations.TotalResinUsed(data):N0} g used in total",
+            $"{currentMonth}: {resinGrams:N0} g across {resinEvents} use event{(resinEvents == 1 ? "" : "s")}"));
         var purchaseCount = HistoryOperations.PurchaseCount(data);
         rows.Add(MakeHistoryRow("SPEND",
             $"{HistoryOperations.TotalPurchaseSpend(data):0.00} recorded purchase spend",
@@ -169,6 +206,12 @@ public sealed partial class MainForm
         rows.Add(SectionHeading("FILAMENT USED PER MONTH"));
         if (usageByMonth.Count == 0) rows.Add(OverviewEmptyRow("No filament usage events recorded yet"));
         foreach (var month in usageByMonth.Take(12))
+            rows.Add(MakeHistoryRow("USAGE", month.Month,
+                $"{month.Grams:N0} g  ·  {month.Events} use event{(month.Events == 1 ? "" : "s")}"));
+
+        rows.Add(SectionHeading("RESIN USED PER MONTH"));
+        if (resinUsageByMonth.Count == 0) rows.Add(OverviewEmptyRow("No resin usage events recorded yet"));
+        foreach (var month in resinUsageByMonth.Take(12))
             rows.Add(MakeHistoryRow("USAGE", month.Month,
                 $"{month.Grams:N0} g  ·  {month.Events} use event{(month.Events == 1 ? "" : "s")}"));
 
@@ -199,10 +242,29 @@ public sealed partial class MainForm
             rows.Add(MakeHistoryRow("FORECAST", $"{spool.Brand}  ·  {spool.Type}  ·  {spool.Color}",
                 $"{InsightsService.RunOutText(forecast)}  ·  {forecast.RemainingGrams:N0} g left"));
 
+        rows.Add(SectionHeading("PROJECTED RESIN RUN-OUT"));
+        var resinProjections = data.ResinBottles
+            .Where(bottle => bottle.Quantity > 0 && IsLowStock(bottle))
+            .Select(bottle => (bottle, forecast: InsightsService.Forecast(bottle, data.History)))
+            .Where(entry => entry.forecast.RunOutUtc is not null)
+            .OrderBy(entry => entry.forecast.RunOutUtc)
+            .Take(10)
+            .ToList();
+        if (resinProjections.Count == 0) rows.Add(OverviewEmptyRow("No low-stock resin bottle has enough recent usage to forecast a run-out date"));
+        foreach (var (bottle, forecast) in resinProjections)
+            rows.Add(MakeHistoryRow("FORECAST", $"{bottle.Brand}  ·  {bottle.Type}  ·  {bottle.Color}",
+                $"{InsightsService.RunOutText(forecast)}  ·  {forecast.RemainingGrams:N0} g left"));
+
         rows.Add(SectionHeading("RECENTLY FINISHED SPOOLS"));
         var finished = HistoryOperations.RecentFinishedSpools(data, 10);
         if (finished.Count == 0) rows.Add(OverviewEmptyRow("No finished spools recorded yet"));
         foreach (var entry in finished)
+            rows.Add(MakeHistoryRow("FINISHED", entry.Summary, HistoryDetails(entry)));
+
+        rows.Add(SectionHeading("RECENTLY FINISHED BOTTLES"));
+        var finishedBottles = HistoryOperations.RecentFinishedResin(data, 10);
+        if (finishedBottles.Count == 0) rows.Add(OverviewEmptyRow("No finished resin bottles recorded yet"));
+        foreach (var entry in finishedBottles)
             rows.Add(MakeHistoryRow("FINISHED", entry.Summary, HistoryDetails(entry)));
 
         rows.Add(SectionHeading("RECENT ACTIVITY"));
@@ -216,6 +278,7 @@ public sealed partial class MainForm
     private static string HistoryEventLabel(string? eventType) => (eventType ?? "").Trim().ToUpperInvariant() switch
     {
         "SPOOLFINISHED" => "FINISHED",
+        "BOTTLEFINISHED" => "FINISHED",
         var other => other.Length == 0 ? "EVENT" : other
     };
 
@@ -227,6 +290,8 @@ public sealed partial class MainForm
         if (string.Equals(entry.EventType, HistoryOperations.TypeUsed, StringComparison.OrdinalIgnoreCase))
             details += $"  ·  {entry.Grams:N0} g";
         else if (string.Equals(entry.EventType, HistoryOperations.TypeSpoolFinished, StringComparison.OrdinalIgnoreCase))
+            details += $"  ·  remaining {entry.Grams:N0} g";
+        else if (string.Equals(entry.EventType, HistoryOperations.TypeBottleFinished, StringComparison.OrdinalIgnoreCase))
             details += $"  ·  remaining {entry.Grams:N0} g";
         else if (string.Equals(entry.EventType, HistoryOperations.TypePurchase, StringComparison.OrdinalIgnoreCase))
             details += $"  ·  qty {entry.Quantity}  ·  {entry.Amount:0.00}";
@@ -305,10 +370,14 @@ public sealed partial class MainForm
     }
 
     private bool IsLowStock(Spool spool) => settings.IsLowStock(spool);
+    private bool IsLowStock(ResinBottle bottle) => settings.IsLowStock(bottle);
     private bool IsLowStock(NozzleStock nozzle) => settings.IsLowStock(nozzle);
 
     private static double SpoolProgress(Spool spool) =>
         spool.SpoolWeightGrams <= 0 ? 0 : Math.Max(0, Math.Min(1, (double)SpoolInventory.OpenRemaining(spool) / spool.SpoolWeightGrams));
+
+    private static double ResinProgress(ResinBottle bottle) =>
+        bottle.BottleWeightGrams <= 0 ? 0 : Math.Max(0, Math.Min(1, (double)ResinBottleInventory.OpenRemaining(bottle) / bottle.BottleWeightGrams));
 
     private string SpoolDetails(Spool spool)
     {
@@ -338,6 +407,40 @@ public sealed partial class MainForm
             if (spool.Quantity > 0)
             {
                 var forecastText = InsightsService.RunOutText(InsightsService.Forecast(spool, data.History));
+                if (forecastText.Length > 0) details += "  ·  " + forecastText;
+            }
+        }
+        return details;
+    }
+
+    private string ResinDetails(ResinBottle bottle)
+    {
+        var active = ResinBottleInventory.OpenRemaining(bottle);
+        var percent = (int)Math.Round(ResinProgress(bottle) * 100);
+        string details;
+        if (bottle.Quantity <= 0)
+        {
+            details = $"{bottle.BottleWeightGrams:N0} g bottle  ·  empty / used up";
+        }
+        else if (bottle.Quantity == 1)
+        {
+            details = $"{bottle.BottleWeightGrams:N0} g bottle  ·  {active:N0}/{bottle.BottleWeightGrams:N0} g ({percent}%)";
+        }
+        else
+        {
+            var grouped = bottle.BottleRemainings
+                .GroupBy(r => r)
+                .OrderBy(g => g.Key)
+                .Select(g => $"{g.Count()}×{g.Key:N0} g");
+            details = $"{bottle.Quantity} bottles  ·  open {active:N0} g ({percent}%)  ·  {string.Join(", ", grouped)}";
+        }
+        if (bottle.PricePerBottle > 0) details += $"  ·  {bottle.PricePerBottle:0.00} each  ·  {InsightsService.CostPerGram(bottle):0.000}/g";
+        if (IsLowStock(bottle))
+        {
+            details = "LOW STOCK  ·  " + details;
+            if (bottle.Quantity > 0)
+            {
+                var forecastText = InsightsService.RunOutText(InsightsService.Forecast(bottle, data.History));
                 if (forecastText.Length > 0) details += "  ·  " + forecastText;
             }
         }
@@ -492,7 +595,7 @@ public sealed partial class MainForm
         button.FlatAppearance.MouseDownBackColor = Theme.Pressed;
     }
 
-    private Control MakeOverviewRow(string category, string title, string details, int quantity, Action<int> changeQuantity, Action edit, Action delete, string rowKey, string? extraText = null, Action? extraAction = null, string? extraText2 = null, Action? extraAction2 = null, double? progressFraction = null)
+    private Control MakeOverviewRow(string category, string title, string details, int quantity, Action<int> changeQuantity, Action edit, Action delete, string rowKey, string? extraText = null, Action? extraAction = null, string? extraText2 = null, Action? extraAction2 = null, double? progressFraction = null, int? lowStockPercent = null)
     {
         var card = Theme.Raised;
         var lowStock = details.StartsWith("LOW STOCK", StringComparison.Ordinal);
@@ -654,7 +757,7 @@ public sealed partial class MainForm
             {
                 var ratio = Math.Max(0, Math.Min(1, fraction));
                 if (ratio <= 0) return;
-                var lowThreshold = Math.Max(0.01, settings.FilamentRemainingPercent / 100.0);
+                var lowThreshold = Math.Max(0.01, (lowStockPercent ?? settings.FilamentRemainingPercent) / 100.0);
                 var color = ratio <= lowThreshold
                     ? Theme.Danger
                     : ratio <= 0.5 ? Theme.ProgressMid : green;
@@ -726,7 +829,7 @@ public sealed partial class MainForm
         synchronizingQuantities = true;
         try
         {
-            foreach (var list in new[] { filamentCards, nozzleCards, overviewList, shoppingCards })
+            foreach (var list in new[] { filamentCards, resinCards, nozzleCards, overviewList, shoppingCards })
                 foreach (Control row in list.Controls)
                     foreach (Control child in row.Controls)
                         if (child is ComboBox combo && Equals(combo.Tag, rowKey))
@@ -747,6 +850,19 @@ public sealed partial class MainForm
     private void RefreshFilamentViews()
     {
         dirtyPages.Add(filamentPage);
+        dirtyPages.Add(overviewPage);
+        RefreshVisiblePage();
+    }
+
+    private void SaveAndRefreshResin()
+    {
+        if (!SaveDataOnly()) return;
+        RefreshResinViews();
+    }
+
+    private void RefreshResinViews()
+    {
+        dirtyPages.Add(resinPage);
         dirtyPages.Add(overviewPage);
         RefreshVisiblePage();
     }

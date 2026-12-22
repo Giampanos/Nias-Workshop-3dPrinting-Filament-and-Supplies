@@ -7,6 +7,7 @@ public sealed class InventoryData
 {
     public int SchemaVersion { get; set; }
     public List<Spool> Spools { get; set; } = [];
+    public List<ResinBottle> ResinBottles { get; set; } = [];
     public List<NozzleStock> Nozzles { get; set; } = [];
     public List<ShoppingItem> ShoppingList { get; set; } = [];
     public List<HistoryEvent> History { get; set; } = [];
@@ -15,13 +16,15 @@ public sealed class InventoryData
 
 internal static class InventoryMigrations
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     // Snapshot format migration. Version 0 is every build up to 1.2 (no version
-    // field); v1 adds the schema marker and relies on NormalizeTotals for totals.
+    // field); v1 adds the schema marker and relies on NormalizeTotals for totals;
+    // v2 adds the resin bottle list (older snapshots simply load it empty).
     public static void Apply(InventoryData data)
     {
         if (data.SchemaVersion < 1) data.SchemaVersion = 1;
+        if (data.SchemaVersion < 2) data.SchemaVersion = 2;
         data.SchemaVersion = CurrentVersion;
     }
 }
@@ -29,6 +32,7 @@ internal static class InventoryMigrations
 public sealed class HistoryTotals
 {
     public long TotalFilamentUsedGrams { get; set; }
+    public long TotalResinUsedGrams { get; set; }
     public decimal TotalPurchaseSpend { get; set; }
     public int PurchaseCount { get; set; }
     public Dictionary<string, MonthHistoryTotals> Months { get; set; } = new();
@@ -38,6 +42,8 @@ public sealed class MonthHistoryTotals
 {
     public long FilamentUsedGrams { get; set; }
     public int FilamentUseEvents { get; set; }
+    public long ResinUsedGrams { get; set; }
+    public int ResinUseEvents { get; set; }
     public decimal PurchaseSpend { get; set; }
     public int PurchaseEvents { get; set; }
 }
@@ -89,6 +95,21 @@ public sealed class Spool
     public int RemainingGrams { get; set; } = 1000;
     public List<int> SpoolRemainings { get; set; } = new();
     public decimal PricePerSpool { get; set; }
+    public string Notes { get; set; } = "";
+    public string AddedAt { get; set; } = "";
+}
+
+public sealed class ResinBottle
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Brand { get; set; } = "";
+    public string Type { get; set; } = "";
+    public string Color { get; set; } = "";
+    public int BottleWeightGrams { get; set; } = 1000;
+    public int Quantity { get; set; } = 1;
+    public int RemainingGrams { get; set; } = 1000;
+    public List<int> BottleRemainings { get; set; } = new();
+    public decimal PricePerBottle { get; set; }
     public string Notes { get; set; } = "";
     public string AddedAt { get; set; } = "";
 }

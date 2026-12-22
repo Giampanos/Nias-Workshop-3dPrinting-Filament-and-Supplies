@@ -68,6 +68,13 @@ namespace NiasWorkshop.Tests
             Run("ReferenceCatalog printer and nozzle compatibility coverage", ReferenceCatalogNozzleCoverage);
             Run("ReferenceCatalog custom-brand and case-insensitive lookup", ReferenceCatalogCustomLookup);
             Run("EntryForm editable suggestion fields keep custom values", EntryFormEditableCombos);
+            Run("ResinBottleInventory normalize, consume, finish and edit", ResinBottleInventoryBehavior);
+            Run("ReferenceCatalog resin brand, type and color coverage", ReferenceCatalogResinCoverage);
+            Run("InventoryOperations resin shopping purchase, merge and undo", ResinShoppingPurchase);
+            Run("InventoryOperations resin low-stock shopping list", ResinLowStockShoppingList);
+            Run("InventoryOperations resin use, finish, history and insights", ResinUsageAndHistory);
+            Run("ExportService and ImportService resin round-trip", ResinExportImportRoundTrip);
+            Run("ViewLogic resin filtering, sorting and empty messages", ViewLogicResinFiltering);
 
             Console.WriteLine();
             Console.WriteLine($"Passed: {passed}, Failed: {failed}");
@@ -110,6 +117,17 @@ namespace NiasWorkshop.Tests
             Quantity = quantity,
             RemainingGrams = remainings.Length > 0 ? remainings[0] : 0,
             SpoolRemainings = remainings.ToList()
+        };
+
+        private static ResinBottle NewResinBottle(int quantity, params int[] remainings) => new()
+        {
+            Brand = "Test Resin",
+            Type = "Standard",
+            Color = "Gray",
+            BottleWeightGrams = 1000,
+            Quantity = quantity,
+            RemainingGrams = remainings.Length > 0 ? remainings[0] : 0,
+            BottleRemainings = remainings.ToList()
         };
 
         private static void NormalizeLegacyData()
@@ -1243,9 +1261,9 @@ namespace NiasWorkshop.Tests
 
         private static void AppInfoMetadata()
         {
-            Assert(AppInfo.VersionText().IndexOf("1.5.5", StringComparison.Ordinal) >= 0,
+            Assert(AppInfo.VersionText().IndexOf("1.6.0", StringComparison.Ordinal) >= 0,
                 "Version text should include the app version, got " + AppInfo.VersionText());
-            Assert(AppInfo.ReleaseVersion() == "1.5.5",
+            Assert(AppInfo.ReleaseVersion() == "1.6.0",
                 "Release version should match the assembly informational version, got " + AppInfo.ReleaseVersion());
             Assert(AppInfo.LatestReleaseApiUrl.StartsWith("https://api.github.com/repos/", StringComparison.Ordinal),
                 "Latest release API URL should use api.github.com, got " + AppInfo.LatestReleaseApiUrl);
@@ -1937,6 +1955,522 @@ namespace NiasWorkshop.Tests
                 "Editable suggestion fields should preserve custom text");
             category.SelectedIndex = 1;
             Assert(form.Value("Item type") == "Nozzle", "Fixed-choice fields should keep their selection");
+        }
+
+        private static void ResinBottleInventoryBehavior()
+        {
+            var legacy = new ResinBottle { BottleWeightGrams = 1000, Quantity = 3, RemainingGrams = 400, BottleRemainings = null! };
+            ResinBottleInventory.Normalize(legacy);
+            AssertSequence(legacy.BottleRemainings, 400, 400, 400);
+            Assert(legacy.Quantity == 3 && legacy.RemainingGrams == 400, "Legacy resin quantities should expand and keep the open remaining grams");
+
+            var empty = new ResinBottle { BottleWeightGrams = 1000, Quantity = 0, RemainingGrams = 500 };
+            ResinBottleInventory.Normalize(empty);
+            Assert(empty.BottleRemainings.Count == 0 && empty.Quantity == 0 && empty.RemainingGrams == 0,
+                "Zero-quantity resin should have no bottles and no remaining grams");
+
+            var expanded = new ResinBottle { BottleWeightGrams = 1000, Quantity = 3, RemainingGrams = 200, BottleRemainings = [800, 200] };
+            ResinBottleInventory.Normalize(expanded);
+            AssertSequence(expanded.BottleRemainings, 200, 800, 1000);
+
+            ResinBottleInventory.SetQuantity(expanded, 2);
+            AssertSequence(expanded.BottleRemainings, 200, 800);
+            Assert(expanded.Quantity == 2 && expanded.RemainingGrams == 200, "Reducing resin quantity should trim the fullest bottles");
+            ResinBottleInventory.SetQuantity(expanded, 4);
+            AssertSequence(expanded.BottleRemainings, 200, 800, 1000, 1000);
+
+            ResinBottleInventory.Consume(expanded, 0, 250);
+            AssertSequence(expanded.BottleRemainings, 0, 800, 1000, 1000);
+            Assert(expanded.Quantity == 4 && expanded.RemainingGrams == 0, "Consuming the open bottle should sort it as the lowest remaining");
+            Assert(ResinBottleInventory.FinishAt(expanded, 99) == false, "Invalid bottle index should not finish a bottle");
+            Assert(ResinBottleInventory.FinishAt(expanded, 0), "Finishing a valid bottle should succeed");
+            AssertSequence(expanded.BottleRemainings, 800, 1000, 1000);
+            Assert(expanded.Quantity == 3 && expanded.RemainingGrams == 800, "Finishing the open bottle should promote the next bottle");
+
+            var edited = new ResinBottle { Brand = "EditBrand", BottleWeightGrams = 500 };
+            ResinBottleInventory.ApplyExplicitEdit(edited, [600, 250], 500);
+            AssertSequence(edited.BottleRemainings, 250, 500);
+            Assert(edited.Quantity == 2 && edited.RemainingGrams == 250 && edited.BottleWeightGrams == 500,
+                "Explicit edits should clamp remaining grams to the bottle weight and recompute quantity");
+            ResinBottleInventory.ApplyEdit(edited, 3, 100, 500);
+            AssertSequence(edited.BottleRemainings, 100, 500, 500);
+            Assert(edited.Quantity == 3 && edited.RemainingGrams == 100, "ApplyEdit should update the open bottle and add full bottles");
+            ResinBottleInventory.ApplyEdit(edited, 1, 100, 1000);
+            AssertSequence(edited.BottleRemainings, 100);
+            Assert(edited.Quantity == 1 && edited.BottleWeightGrams == 1000, "ApplyEdit should trim extra bottles and update the bottle weight");
+        }
+
+        private static void ReferenceCatalogResinCoverage()
+        {
+            var requiredBrands = new[]
+            {
+                "Elegoo", "Anycubic", "Sunlu", "Siraya Tech", "Deeplee", "Resione", "3D Materials",
+                "Antinsky", "Inslogic", "Cretbee", "Phrozen", "Jamg He", "AmeraLabs", "Nova3D",
+                "GratKit", "ApplyLabWork", "Hatchbox", "Formlabs", "Liqcreate", "LOCTITE", "eSUN",
+                "Polymaker", "Prusament", "Creality", "Monocure", "Monoprice", "EPAX", "Peopoly",
+                "Voxelab", "Flashforge", "QIDI", "FormFutura", "PrimaCreator", "3D Systems",
+                "Copymaster3D", "MatterHackers", "3D Prima"
+            };
+            foreach (var brand in requiredBrands)
+                Assert(ReferenceCatalog.ResinBrands.Contains(brand, StringComparer.OrdinalIgnoreCase),
+                    "Resin brand list should include " + brand);
+            Assert(ReferenceCatalog.ResinBrands.Length >= 38, "Resin catalog should cover the researched SLA resin brands");
+            Assert(ReferenceCatalog.ResinBrands.Last() == "Other", "Other should be the last resin brand");
+            AssertUnique(ReferenceCatalog.ResinBrands, "resin brands");
+            AssertUnique(ReferenceCatalog.ResinTypes, "fallback resin types");
+            Assert(ReferenceCatalog.ResinTypes.Contains("Standard") && ReferenceCatalog.ResinTypes.Contains("ABS-Like") &&
+                   ReferenceCatalog.ResinTypes.Contains("Water-Washable") && ReferenceCatalog.ResinTypes.Contains("Castable") &&
+                   ReferenceCatalog.ResinTypes.Contains("Dental") && ReferenceCatalog.ResinTypes.Contains("Flexible"),
+                "Fallback resin types should cover the common SLA families");
+
+            foreach (var brand in ReferenceCatalog.ResinBrands)
+            {
+                var types = ReferenceCatalog.TypesForResinBrand(brand);
+                Assert(types.Length >= 2, brand + " should have a resin type list");
+                Assert(types.Last() == "Other", brand + " should end its resin type list with Other");
+                AssertUnique(types, brand + " resin types");
+                foreach (var type in types)
+                {
+                    Assert(!string.IsNullOrWhiteSpace(type) && type == type.Trim() && !type.Contains("  "),
+                        brand + " has an untrimmed blank resin type");
+                    Assert(type.IndexOf('\uFFFD') < 0 && type.IndexOf('?') < 0,
+                        brand + " has an unreadable resin type: " + type);
+                }
+                var colors = ReferenceCatalog.ResinColorsForBrand(brand);
+                Assert(colors.Length >= 5, brand + " should have resin color suggestions");
+                Assert(colors.Last() == "Other / custom", brand + " resin colors should end with Other / custom");
+                AssertUnique(colors, brand + " resin colors");
+                foreach (var color in colors)
+                    Assert(!string.IsNullOrWhiteSpace(color) && color == color.Trim() && !color.Contains("  "),
+                        brand + " has an untrimmed blank resin color");
+            }
+
+            Assert(ReferenceCatalog.TypesForResinBrand("Elegoo").Contains("Water-Washable") &&
+                   ReferenceCatalog.TypesForResinBrand("Elegoo").Contains("ABS-Like V3"),
+                "Elegoo should list its standard, water-washable and ABS-like lines");
+            Assert(ReferenceCatalog.TypesForResinBrand("Anycubic").Contains("Standard V2") &&
+                   ReferenceCatalog.TypesForResinBrand("Anycubic").Contains("Water-Wash") &&
+                   ReferenceCatalog.TypesForResinBrand("Anycubic").Contains("High Speed 2.0"),
+                "Anycubic should list its current resin lines");
+            Assert(ReferenceCatalog.TypesForResinBrand("Phrozen").Contains("Aqua 8K") &&
+                   ReferenceCatalog.TypesForResinBrand("Phrozen").Contains("Wasabi"),
+                "Phrozen should list its Aqua and specialty resin lines");
+            Assert(ReferenceCatalog.TypesForResinBrand("Siraya Tech").Contains("Blu Tough") &&
+                   ReferenceCatalog.TypesForResinBrand("Siraya Tech").Contains("Fast ABS-Like"),
+                "Siraya Tech should list Blu and Fast ABS-Like");
+            Assert(ReferenceCatalog.TypesForResinBrand("Prusament").Contains("Resin Model+"),
+                "Prusament should list its resin product lines");
+            Assert(ReferenceCatalog.TypesForResinBrand("Formlabs").Contains("Tough 2000") &&
+                   ReferenceCatalog.TypesForResinBrand("Formlabs").Contains("Dental LT Clear"),
+                "Formlabs should list its engineering and dental resin lines");
+
+            Assert(ReferenceCatalog.DefaultResinTypeForBrand("Elegoo") == "Standard" &&
+                   ReferenceCatalog.DefaultResinTypeForBrand("Anycubic") == "Standard V2" &&
+                   ReferenceCatalog.DefaultResinTypeForBrand("Phrozen") == "Aqua 8K" &&
+                   ReferenceCatalog.DefaultResinTypeForBrand("Prusament") == "Resin Model+",
+                "Known resin brands should default to their primary product line");
+            Assert(ReferenceCatalog.DefaultResinTypeForBrand("Elegoo") != "Other" &&
+                   ReferenceCatalog.DefaultResinTypeForBrand("Acme Custom Resin") == "Standard",
+                "Unknown resin brands should default to Standard");
+            Assert(ReferenceCatalog.TypesForResinBrand("Acme Custom Resin").SequenceEqual(ReferenceCatalog.ResinTypes) &&
+                   ReferenceCatalog.TypesForResinBrand(null!).SequenceEqual(ReferenceCatalog.ResinTypes),
+                "Unknown or blank resin brands should use the general type list");
+            Assert(ReferenceCatalog.TypesForResinBrand("elegOO").SequenceEqual(ReferenceCatalog.TypesForResinBrand("Elegoo")) &&
+                   ReferenceCatalog.ResinColorsForBrand("SIRAYA TECH").SequenceEqual(ReferenceCatalog.ResinColorsForBrand("Siraya Tech")),
+                "Resin brand lookups should be case-insensitive");
+            Assert(ReferenceCatalog.ResinColorsForBrand("Formlabs").Contains("Clear") &&
+                   ReferenceCatalog.ResinColorsForBrand("Prusament").Contains("Anthracite Gray"),
+                "Resin colors should include published brand color names");
+            Assert(ReferenceCatalog.ResinColorsForBrand("Acme Custom Resin").Contains("Black") &&
+                   ReferenceCatalog.ResinColorsForBrand("Acme Custom Resin").Last() == "Other / custom",
+                "Unknown resin brands should fall back to the common resin colors");
+        }
+
+        private static void ResinShoppingPurchase()
+        {
+            var data = new InventoryData();
+            var item = new ShoppingItem
+            {
+                Name = "Elegoo Standard · Gray",
+                Category = "Resin",
+                Brand = "Elegoo",
+                Type = "Standard",
+                Color = "Gray",
+                SpoolWeightGrams = 1000,
+                Quantity = 2,
+                PricePerSpool = 32.5m,
+                PricePerUnit = 0m,
+                Unit = "bottles",
+                Notes = "order #7"
+            };
+            Assert(InventoryOperations.ShoppingItemUnitPrice(item) == 32.5m,
+                "Resin shopping items should price per bottle");
+            data.ShoppingList.Add(item);
+            var timestamp = new DateTime(2026, 12, 15, 10, 30, 0, DateTimeKind.Utc);
+
+            var purchase = InventoryOperations.ConvertShoppingItemToInventory(data, item.Id, timestamp);
+            Assert(purchase?.AddedResin is not null && purchase.AddedSpool is null && purchase.IsResin,
+                "Resin purchase should add a resin bottle");
+            var bottle = purchase!.AddedResin!;
+            Assert(bottle.Brand == "Elegoo" && bottle.Type == "Standard" && bottle.Color == "Gray",
+                "Resin purchase should carry brand, type and color");
+            Assert(bottle.BottleWeightGrams == 1000 && bottle.Quantity == 2 && bottle.PricePerBottle == 32.5m &&
+                   bottle.Notes == "order #7" && bottle.AddedAt == timestamp.ToString("O"),
+                "Resin purchase should carry weight, quantity, price, notes and timestamp");
+            AssertSequence(bottle.BottleRemainings, 1000, 1000);
+            Assert(data.ShoppingList.Count == 0, "Purchased resin should leave the shopping list");
+            Assert(data.History.Count == 1 && data.History[0].EventType == HistoryOperations.TypePurchase &&
+                   data.History[0].Category == "Resin" && data.History[0].Quantity == 2 &&
+                   data.History[0].Brand == "Elegoo" && data.History[0].Amount == 65m,
+                "Resin purchase should record a resin purchase event with amount");
+            Assert(HistoryOperations.TotalPurchaseSpend(data) == 65m, "Resin purchase spend should be included in totals");
+
+            InventoryOperations.UndoShoppingPurchase(data, purchase);
+            Assert(data.ResinBottles.Count == 0 && data.ShoppingList.Any(s => s.Id == item.Id),
+                "Undo resin purchase should remove the bottle and restore the shopping item");
+            Assert(data.History.Count == 0 && HistoryOperations.TotalPurchaseSpend(data) == 0m,
+                "Undo resin purchase should remove its history event and spend");
+
+            var existing = new ResinBottle
+            {
+                Brand = "Elegoo",
+                Type = "Standard",
+                Color = "Gray",
+                BottleWeightGrams = 1000,
+                BottleRemainings = [500],
+                Notes = ""
+            };
+            ResinBottleInventory.Sync(existing);
+            data.ResinBottles.Add(existing);
+            Assert(InventoryOperations.FindDuplicateResinForPurchase(data, item)?.Id == existing.Id,
+                "Matching shopping resin should find the existing bottle");
+            var merged = InventoryOperations.ConvertShoppingItemToInventory(data, item.Id, timestamp, mergeWithExisting: true);
+            Assert(merged?.MergedResin?.Id == existing.Id && merged.AddedResin is null && existing.Quantity == 3,
+                "Merged resin purchase should reuse the existing entry");
+            AssertSequence(existing.BottleRemainings, 500, 1000, 1000);
+            Assert(existing.PricePerBottle == 32.5m && existing.Notes == "order #7",
+                "Merged resin purchase should fill missing price and notes");
+            Assert(data.ResinBottles.Count == 1, "Merged resin purchase should not add a duplicate bottle");
+            InventoryOperations.UndoShoppingPurchase(data, merged!);
+            AssertSequence(existing.BottleRemainings, 500);
+            Assert(existing.PricePerBottle == 0m && existing.Notes == "",
+                "Undo merged resin purchase should restore the previous price and notes");
+            Assert(data.ShoppingList.Any(s => s.Id == item.Id), "Undo merged resin purchase should restore the shopping item");
+            Assert(data.History.Count == 0, "Undo merged resin purchase should remove its history event");
+
+            var candidate = new ResinBottle
+            {
+                Brand = " elegoo ",
+                Type = "standard",
+                Color = "GRAY",
+                BottleWeightGrams = 1000,
+                BottleRemainings = [800]
+            };
+            ResinBottleInventory.Sync(candidate);
+            Assert(InventoryOperations.FindDuplicateResinBottle(data, candidate)?.Id == existing.Id,
+                "Duplicate resin should match case-insensitively and ignore surrounding spaces");
+            Assert(InventoryOperations.FindDuplicateResinBottle(data, new ResinBottle
+            {
+                Brand = "Elegoo",
+                Type = "Standard",
+                Color = "Gray",
+                BottleWeightGrams = 500
+            }) is null, "Different bottle weights should not be treated as duplicates");
+            Assert(InventoryOperations.FindDuplicateResinBottle(data, existing) is null,
+                "A resin bottle should not match itself when editing");
+
+            var incoming = new ResinBottle
+            {
+                Brand = "Elegoo",
+                Type = "Standard",
+                Color = "Gray",
+                BottleWeightGrams = 1000,
+                BottleRemainings = [1000],
+                PricePerBottle = 29m,
+                Notes = "sale"
+            };
+            InventoryOperations.MergeResinBottle(existing, incoming);
+            AssertSequence(existing.BottleRemainings, 500, 1000);
+            Assert(existing.Quantity == 2 && existing.PricePerBottle == 29m && existing.Notes == "sale",
+                "Resin merge should add bottles and fill missing price/notes");
+            Assert(incoming.BottleRemainings.Count == 1, "Resin merge should not mutate the incoming bottle");
+            existing.PricePerBottle = 35m;
+            existing.Notes = "keep";
+            InventoryOperations.MergeResinBottle(existing, incoming);
+            Assert(existing.Quantity == 3 && existing.PricePerBottle == 35m && existing.Notes == "keep",
+                "Resin merge should preserve existing price and notes when already present");
+        }
+
+        private static void ResinLowStockShoppingList()
+        {
+            var data = new InventoryData();
+            var lowBottle = new ResinBottle
+            {
+                Brand = "Anycubic",
+                Type = "Standard V2",
+                Color = "Gray",
+                BottleWeightGrams = 1000,
+                BottleRemainings = [100, 100],
+                PricePerBottle = 28m
+            };
+            ResinBottleInventory.Sync(lowBottle);
+            var halfKilo = new ResinBottle
+            {
+                Brand = "Sunlu",
+                Type = "Standard",
+                Color = "White",
+                BottleWeightGrams = 500,
+                BottleRemainings = [60],
+                PricePerBottle = 19m
+            };
+            ResinBottleInventory.Sync(halfKilo);
+            var healthy = new ResinBottle
+            {
+                Brand = "Phrozen",
+                Type = "Aqua 8K",
+                Color = "Gray",
+                BottleWeightGrams = 1000,
+                BottleRemainings = [900, 900, 900],
+                PricePerBottle = 40m
+            };
+            ResinBottleInventory.Sync(healthy);
+            data.ResinBottles.AddRange([lowBottle, halfKilo, healthy]);
+            var timestamp = new DateTime(2026, 12, 15, 11, 0, 0, DateTimeKind.Utc);
+
+            var result = InventoryOperations.AddLowStockToShoppingList(data, new LowStockSettings(), timestamp);
+            Assert(result.Added.Count == 2 && result.AlreadyOnList == 0,
+                $"Expected 2 low-stock resin additions, got {result.Added.Count}/{result.AlreadyOnList}");
+            var first = result.Added.FirstOrDefault(item => item.Brand == "Anycubic");
+            var second = result.Added.FirstOrDefault(item => item.Brand == "Sunlu");
+            Assert(first is not null && first.Category == "Resin" && first.Type == "Standard V2" &&
+                   first.Color == "Gray" && first.SpoolWeightGrams == 1000 && first.PricePerSpool == 28m &&
+                   first.PricePerUnit == 0m && first.Unit == "bottles" && first.Quantity == 1 &&
+                   first.AddedAt == timestamp.ToString("O") && first.Name == "Anycubic Standard V2 · Gray",
+                "Low-stock resin should be added as a bottle shopping item with its price and weight");
+            Assert(second is not null && second.Category == "Resin" && second.SpoolWeightGrams == 500 &&
+                   second.PricePerSpool == 19m && second.Unit == "bottles",
+                "Half-kilo low-stock resin should keep its bottle weight");
+            Assert(data.ShoppingList.All(item => item.Brand != "Phrozen"),
+                "Healthy resin stock should not be added to the shopping list");
+
+            var again = InventoryOperations.AddLowStockToShoppingList(data, new LowStockSettings(), timestamp);
+            Assert(again.Added.Count == 0 && again.AlreadyOnList == 2,
+                $"Second low-stock run should skip both resin bottles already listed, got {again.Added.Count}/{again.AlreadyOnList}");
+
+            var differentWeight = new ResinBottle
+            {
+                Brand = "Anycubic",
+                Type = "Standard V2",
+                Color = "Gray",
+                BottleWeightGrams = 500,
+                BottleRemainings = [100],
+                PricePerBottle = 16m
+            };
+            ResinBottleInventory.Sync(differentWeight);
+            data.ResinBottles.Add(differentWeight);
+            var third = InventoryOperations.AddLowStockToShoppingList(data, new LowStockSettings(), timestamp);
+            Assert(third.Added.Count == 1 && third.Added[0].SpoolWeightGrams == 500,
+                "A different bottle weight should not be treated as already on the shopping list");
+        }
+
+        private static void ResinUsageAndHistory()
+        {
+            var data = new InventoryData();
+            var now = new DateTime(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc);
+            data.History.Add(new HistoryEvent
+            {
+                TimestampUtc = now.AddDays(-1).ToString("O"),
+                EventType = HistoryOperations.TypeUsed,
+                Category = "Filament",
+                Brand = "Elegoo",
+                Type = "Standard",
+                Color = "Gray",
+                Grams = 900,
+                Summary = "Used 900 g of filament"
+            });
+            var bottle = new ResinBottle
+            {
+                Brand = "Elegoo",
+                Type = "Standard",
+                Color = "Gray",
+                BottleWeightGrams = 1000,
+                BottleRemainings = [300, 900],
+                PricePerBottle = 30m
+            };
+            ResinBottleInventory.Sync(bottle);
+            data.ResinBottles.Add(bottle);
+
+            var use = InventoryOperations.RecordResinUse(data, bottle.Id, 1, 1200, now);
+            Assert(use?.GramsUsed == 900 && use.BottleIndex == 1 && use.Bottle?.Id == bottle.Id,
+                "Resin usage should clamp to the selected bottle's remaining grams");
+            AssertSequence(bottle.BottleRemainings, 0, 300);
+            Assert(data.History.Any(entry => entry.EventType == HistoryOperations.TypeUsed &&
+                   entry.Category == "Resin" && entry.Grams == 900 && entry.Brand == "Elegoo" &&
+                   entry.TimestampUtc == now.ToString("O")), "Resin usage should record a resin history event");
+            Assert(InventoryOperations.RecordResinUse(data, bottle.Id, 0, 0, now) is null,
+                "Zero resin usage should not record an event");
+            Assert(InventoryOperations.RecordResinUse(data, Guid.NewGuid(), 0, 5, now) is null,
+                "Unknown resin bottle should not record usage");
+
+            var forecast = InsightsService.Forecast(bottle, data.History, now);
+            Assert(forecast.RemainingGrams == 300, "Resin forecast should use all remaining bottle grams");
+            Assert(Math.Abs(forecast.GramsPerDay - 30) < 0.001,
+                $"Resin forecast should ignore filament usage with the same identity, got {forecast.GramsPerDay:0.###} g/day");
+            Assert(forecast.RunOutUtc.HasValue && InsightsService.RunOutText(forecast).Contains("g/day"),
+                "Resin forecast should produce a run-out date and text");
+            Assert(InsightsService.CostPerGram(bottle) == 0.03m, "Resin cost per gram should use bottle price and weight");
+            Assert(HistoryOperations.TotalResinUsed(data) == 900, "Lifetime resin total should count resin usage");
+            var resinMonths = HistoryOperations.ResinUsageByMonth(data);
+            Assert(resinMonths.Count == 1 && resinMonths[0].Month == "2026-12" &&
+                   resinMonths[0].Grams == 900 && resinMonths[0].Events == 1,
+                "Resin monthly usage should aggregate resin events only");
+            var filamentMonths = HistoryOperations.FilamentUsageByMonth(data);
+            Assert(filamentMonths.Count == 1 && filamentMonths[0].Grams == 900,
+                "Filament monthly usage should ignore resin usage");
+
+            var finish = InventoryOperations.FinishResinBottleAt(data, bottle.Id, 1, now);
+            Assert(finish?.RemainingGrams == 300 && finish.BottleIndex == 1, "FinishResinBottleAt should record the remaining grams");
+            Assert(bottle.Quantity == 1 && bottle.BottleRemainings.Count == 1 && bottle.RemainingGrams == 0,
+                "Finishing the 300 g bottle should leave the empty open bottle");
+            Assert(data.History.Any(entry => entry.EventType == HistoryOperations.TypeBottleFinished &&
+                   entry.Category == "Resin" && entry.Grams == 300),
+                "Finished resin bottle event should be recorded");
+            var finishOpen = InventoryOperations.FinishResinBottleAt(data, bottle.Id, 0, now);
+            Assert(finishOpen?.RemainingGrams == 0 && bottle.Quantity == 0 && bottle.BottleRemainings.Count == 0 && bottle.RemainingGrams == 0,
+                "Finishing the last resin bottle should empty the entry");
+            Assert(InventoryOperations.FinishResinBottleAt(data, bottle.Id, 0, now) is null,
+                "Finishing an empty resin entry should not record an event");
+            var finished = HistoryOperations.RecentFinishedResin(data, 10);
+            Assert(finished.Count == 2 && finished.All(entry => entry.Category == "Resin") &&
+                   finished.Any(entry => entry.Summary.IndexOf("Elegoo", StringComparison.Ordinal) >= 0),
+                "Recently finished resin should list finished bottle events");
+        }
+
+        private static void ResinExportImportRoundTrip()
+        {
+            var data = new InventoryData();
+            var spool = NewSpool(1, 900);
+            spool.Brand = "ExportSpool";
+            spool.Type = "PLA";
+            spool.Color = "Blue";
+            spool.Diameter = "1.75 mm";
+            spool.PricePerSpool = 20m;
+            data.Spools.Add(spool);
+            var siraya = new ResinBottle
+            {
+                Brand = "Siraya Tech",
+                Type = "Blu Tough",
+                Color = "Clear Blue",
+                BottleWeightGrams = 1000,
+                BottleRemainings = [800],
+                PricePerBottle = 54.5m,
+                Notes = "shelf R"
+            };
+            ResinBottleInventory.Sync(siraya);
+            var elegoo = new ResinBottle
+            {
+                Brand = "Elegoo",
+                Type = "Standard",
+                Color = "Gray",
+                BottleWeightGrams = 1000,
+                BottleRemainings = [300, 900],
+                PricePerBottle = 30m,
+                Notes = ""
+            };
+            ResinBottleInventory.Sync(elegoo);
+            data.ResinBottles.AddRange([siraya, elegoo]);
+
+            var csv = ExportService.BuildInventoryCsv(data);
+            var lines = csv.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            Assert(lines.Length == 4, "Inventory CSV should contain a header plus filament and two resin rows, got " + lines.Length);
+            Assert(lines[0] == ExportService.InventoryCsvHeader, "Inventory CSV should start with the expected header");
+            var elegooLine = lines.First(line => line.StartsWith("Resin,Elegoo,", StringComparison.Ordinal));
+            Assert(elegooLine.StartsWith("Resin,Elegoo,Standard,Gray,,,1000,2,300;900,300,1200,30.00,36.00,", StringComparison.Ordinal),
+                "Resin CSV row should include per-bottle values, totals, remaining value and price, got " + elegooLine);
+            var sirayaLine = lines.First(line => line.StartsWith("Resin,Siraya Tech,", StringComparison.Ordinal));
+            Assert(sirayaLine.StartsWith("Resin,Siraya Tech,Blu Tough,Clear Blue,,,1000,1,800,800,800,54.50,43.60,shelf R", StringComparison.Ordinal),
+                "Resin CSV row should carry weight, remaining grams, price, value and notes, got " + sirayaLine);
+
+            var parsed = ImportService.Parse(csv);
+            Assert(parsed.Errors.Count == 0, "CSV round-trip should not report errors: " + string.Join("; ", parsed.Errors));
+            Assert(parsed.Spools.Count == 1 && parsed.ResinBottles.Count == 2 && parsed.Nozzles.Count == 0,
+                "CSV round-trip should restore filament and resin rows separately");
+            var parsedElegoo = parsed.ResinBottles.FirstOrDefault(b => b.Brand == "Elegoo");
+            var parsedSiraya = parsed.ResinBottles.FirstOrDefault(b => b.Brand == "Siraya Tech");
+            Assert(parsedElegoo is not null && parsedElegoo.Type == "Standard" && parsedElegoo.Color == "Gray" &&
+                   parsedElegoo.BottleWeightGrams == 1000 && parsedElegoo.Quantity == 2 &&
+                   parsedElegoo.PricePerBottle == 30m,
+                "CSV import should restore resin identity, weight, quantity and price");
+            AssertSequence(parsedElegoo!.BottleRemainings, 300, 900);
+            Assert(parsedSiraya is not null && parsedSiraya.Color == "Clear Blue" && parsedSiraya.Notes == "shelf R" &&
+                   parsedSiraya.BottleWeightGrams == 1000 && parsedSiraya.Quantity == 1 &&
+                   parsedSiraya.PricePerBottle == 54.5m,
+                "CSV import should restore single-bottle resin details");
+            AssertSequence(parsedSiraya!.BottleRemainings, 800);
+
+            var text = ExportService.BuildInventoryText(data, new DateTime(2026, 12, 16, 12, 0, 0));
+            Assert(text.IndexOf("RESIN", StringComparison.Ordinal) >= 0 &&
+                   text.IndexOf("Siraya Tech · Blu Tough · Clear Blue", StringComparison.Ordinal) >= 0 &&
+                   text.IndexOf("Per bottle: 300 g, 900 g", StringComparison.Ordinal) >= 0,
+                "Inventory text export should include the resin section with per-bottle remainings");
+
+            InventoryOperations.RecordResinUse(data, elegoo.Id, 1, 450, new DateTime(2026, 12, 16, 11, 0, 0, DateTimeKind.Utc));
+            var historyText = ExportService.BuildHistoryText(data, new DateTime(2026, 12, 16, 12, 0, 0));
+            Assert(historyText.IndexOf("Resin used in total: 450 g", StringComparison.Ordinal) >= 0 &&
+                   historyText.IndexOf("RESIN USED PER MONTH", StringComparison.Ordinal) >= 0 &&
+                   historyText.IndexOf("2026-12: 450 g", StringComparison.Ordinal) >= 0,
+                "History text export should include resin totals and monthly resin usage");
+            var historyCsv = ExportService.BuildHistoryCsv(data);
+            Assert(historyCsv.IndexOf("Used,Resin,Elegoo,Standard,Gray,450", StringComparison.Ordinal) >= 0,
+                "History CSV should include resin usage with the Resin category");
+
+            var labels = LabelService.BuildInventoryLabels(data, new DateTime(2026, 12, 16, 12, 0, 0));
+            Assert(labels.IndexOf("SPOOL LABELS", StringComparison.Ordinal) >= 0 &&
+                   labels.IndexOf("RESIN BOTTLE LABELS", StringComparison.Ordinal) >= 0 &&
+                   labels.IndexOf("Siraya Tech · Blu Tough · Clear Blue", StringComparison.Ordinal) >= 0 &&
+                   labels.IndexOf("ExportSpool", StringComparison.Ordinal) >= 0,
+                "Combined inventory labels should cover both spools and resin bottles");
+            var resinOnly = new InventoryData();
+            resinOnly.ResinBottles.Add(parsedSiraya);
+            var resinLabels = LabelService.BuildInventoryLabels(resinOnly, new DateTime(2026, 12, 16, 12, 0, 0));
+            Assert(resinLabels.IndexOf("RESIN BOTTLE LABELS", StringComparison.Ordinal) >= 0 &&
+                   resinLabels.IndexOf("SPOOL LABELS", StringComparison.Ordinal) < 0 &&
+                   resinLabels.IndexOf("Siraya Tech", StringComparison.Ordinal) >= 0,
+                "Resin-only inventory labels should omit the spool label header");
+        }
+
+        private static void ViewLogicResinFiltering()
+        {
+            var data = new InventoryData();
+            var zeta = NewResinBottle(2, 200, 900);
+            zeta.Brand = "Zeta Resin";
+            ResinBottleInventory.Sync(zeta);
+            data.ResinBottles.Add(zeta);
+            var alpha = NewResinBottle(0);
+            alpha.Brand = "Alpha Resin";
+            ResinBottleInventory.Normalize(alpha);
+            data.ResinBottles.Add(alpha);
+            var mid = NewResinBottle(5, 100, 200, 300, 400, 500);
+            mid.Brand = "Mid Resin";
+            mid.Notes = "water washable";
+            ResinBottleInventory.Sync(mid);
+            data.ResinBottles.Add(mid);
+
+            var inStock = ViewLogic.FilterResinBottles(data.ResinBottles, null, 0, 0);
+            Assert(inStock.Count == 2 && inStock[0].Brand == "Mid Resin" && inStock[1].Brand == "Zeta Resin",
+                "In-stock resin view should sort by brand and hide empty bottles");
+            var empty = ViewLogic.FilterResinBottles(data.ResinBottles, null, 1, 0);
+            Assert(empty.Count == 1 && empty[0].Brand == "Alpha Resin", "Empty resin view should only list used-up bottles");
+            var all = ViewLogic.FilterResinBottles(data.ResinBottles, null, 2, 2);
+            Assert(all.Count == 3 && all[0].Brand == "Mid Resin" && all[2].Brand == "Alpha Resin",
+                "All-resin view should sort by quantity high to low");
+            var search = ViewLogic.FilterResinBottles(data.ResinBottles, "zet", 2, 0);
+            Assert(search.Count == 1 && search[0].Brand == "Zeta Resin", "Resin search should match part of a brand name");
+            var noteSearch = ViewLogic.FilterResinBottles(data.ResinBottles, "water", 0, 0);
+            Assert(noteSearch.Count == 1 && noteSearch[0].Brand == "Mid Resin", "Resin search should match notes");
+            Assert(ViewLogic.EmptyMessage("resin", "", 0).IndexOf("resin", StringComparison.Ordinal) >= 0 &&
+                   ViewLogic.EmptyMessage("resin", "abc", 0).IndexOf("search", StringComparison.Ordinal) >= 0,
+                "Empty resin messages should explain empty stock and searches");
         }
 
         private static void AssertSystemContains(string printerBrand, params string[] expectedFragments)

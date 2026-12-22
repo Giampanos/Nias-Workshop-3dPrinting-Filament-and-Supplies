@@ -8,13 +8,33 @@ internal sealed class ShoppingPurchaseResult
 {
     public ShoppingItem? PurchasedItem { get; set; }
     public Spool? AddedSpool { get; set; }
+    public ResinBottle? AddedResin { get; set; }
     public NozzleStock? AddedNozzle { get; set; }
     public Spool? MergedSpool { get; set; }
+    public ResinBottle? MergedResin { get; set; }
     public NozzleStock? MergedNozzle { get; set; }
     public Spool? PreviousSpool { get; set; }
+    public ResinBottle? PreviousResin { get; set; }
     public NozzleStock? PreviousNozzle { get; set; }
     public bool IsFilament { get; set; }
+    public bool IsResin { get; set; }
     public int PurchasedQuantity { get; set; }
+    public HistoryEvent? HistoryEvent { get; set; }
+}
+
+internal sealed class ResinUseResult
+{
+    public ResinBottle? Bottle { get; set; }
+    public int BottleIndex { get; set; }
+    public int GramsUsed { get; set; }
+    public HistoryEvent? HistoryEvent { get; set; }
+}
+
+internal sealed class ResinFinishResult
+{
+    public ResinBottle? Bottle { get; set; }
+    public int BottleIndex { get; set; }
+    public int RemainingGrams { get; set; }
     public HistoryEvent? HistoryEvent { get; set; }
 }
 
@@ -48,6 +68,12 @@ internal static class InventoryOperations
     public static bool IsFilamentCategory(string? category) =>
         string.Equals((category ?? "").Trim(), "Filament", StringComparison.OrdinalIgnoreCase);
 
+    public static bool IsResinCategory(string? category) =>
+        string.Equals((category ?? "").Trim(), "Resin", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsNozzleCategory(string? category) =>
+        string.Equals((category ?? "").Trim(), "Nozzle", StringComparison.OrdinalIgnoreCase);
+
     public static bool MatchesSearch(string? query, params string?[] values)
     {
         var normalized = (query ?? "").Trim();
@@ -64,6 +90,14 @@ internal static class InventoryOperations
             SameText(s.Color, candidate.Color) &&
             SameText(s.Diameter, candidate.Diameter) &&
             s.SpoolWeightGrams == candidate.SpoolWeightGrams);
+
+    public static ResinBottle? FindDuplicateResinBottle(InventoryData data, ResinBottle candidate) =>
+        data.ResinBottles.FirstOrDefault(b =>
+            b.Id != candidate.Id &&
+            SameText(b.Brand, candidate.Brand) &&
+            SameText(b.Type, candidate.Type) &&
+            SameText(b.Color, candidate.Color) &&
+            b.BottleWeightGrams == candidate.BottleWeightGrams);
 
     public static NozzleStock? FindDuplicateNozzle(InventoryData data, NozzleStock candidate) =>
         data.Nozzles.FirstOrDefault(n =>
@@ -85,6 +119,18 @@ internal static class InventoryOperations
             existing.Notes = incoming.Notes;
     }
 
+    public static void MergeResinBottle(ResinBottle existing, ResinBottle incoming)
+    {
+        ResinBottleInventory.Normalize(existing);
+        ResinBottleInventory.Normalize(incoming);
+        existing.BottleRemainings.AddRange(incoming.BottleRemainings);
+        ResinBottleInventory.Sync(existing);
+        if (existing.PricePerBottle <= 0m && incoming.PricePerBottle > 0m)
+            existing.PricePerBottle = incoming.PricePerBottle;
+        if (string.IsNullOrWhiteSpace(existing.Notes) && !string.IsNullOrWhiteSpace(incoming.Notes))
+            existing.Notes = incoming.Notes;
+    }
+
     public static void MergeNozzle(NozzleStock existing, NozzleStock incoming)
     {
         existing.Quantity = Math.Max(0, existing.Quantity) + Math.Max(0, incoming.Quantity);
@@ -100,9 +146,15 @@ internal static class InventoryOperations
         return FindDuplicateSpool(data, CreateSpoolFromShoppingItem(item, null));
     }
 
+    public static ResinBottle? FindDuplicateResinForPurchase(InventoryData data, ShoppingItem item)
+    {
+        if (item is null || !IsResinCategory(item.Category)) return null;
+        return FindDuplicateResinBottle(data, CreateResinBottleFromShoppingItem(item, null));
+    }
+
     public static NozzleStock? FindDuplicateNozzleForPurchase(InventoryData data, ShoppingItem item)
     {
-        if (item is null || IsFilamentCategory(item.Category)) return null;
+        if (item is null || !IsNozzleCategory(item.Category)) return null;
         return FindDuplicateNozzle(data, CreateNozzleFromShoppingItem(item, null));
     }
 
@@ -115,6 +167,7 @@ internal static class InventoryOperations
         {
             PurchasedItem = stored,
             IsFilament = IsFilamentCategory(stored.Category),
+            IsResin = IsResinCategory(stored.Category),
             PurchasedQuantity = Math.Max(1, stored.Quantity)
         };
         if (result.IsFilament)
@@ -131,6 +184,22 @@ internal static class InventoryOperations
             {
                 result.AddedSpool = candidate;
                 data.Spools.Add(candidate);
+            }
+        }
+        else if (result.IsResin)
+        {
+            var candidate = CreateResinBottleFromShoppingItem(stored, timestamp);
+            var duplicate = mergeWithExisting ? FindDuplicateResinBottle(data, candidate) : null;
+            if (duplicate is not null)
+            {
+                result.PreviousResin = CloneResinBottle(duplicate);
+                result.MergedResin = duplicate;
+                MergeResinBottle(duplicate, candidate);
+            }
+            else
+            {
+                result.AddedResin = candidate;
+                data.ResinBottles.Add(candidate);
             }
         }
         else
@@ -157,6 +226,7 @@ internal static class InventoryOperations
     public static void UndoShoppingPurchase(InventoryData data, ShoppingPurchaseResult result)
     {
         if (result.AddedSpool is not null) data.Spools.RemoveAll(s => s.Id == result.AddedSpool.Id);
+        if (result.AddedResin is not null) data.ResinBottles.RemoveAll(b => b.Id == result.AddedResin.Id);
         if (result.AddedNozzle is not null) data.Nozzles.RemoveAll(n => n.Id == result.AddedNozzle.Id);
         if (result.MergedSpool is not null && result.PreviousSpool is not null)
         {
@@ -165,6 +235,14 @@ internal static class InventoryOperations
                 CopySpoolState(result.PreviousSpool, target);
             else
                 data.Spools.Add(CloneSpool(result.PreviousSpool));
+        }
+        if (result.MergedResin is not null && result.PreviousResin is not null)
+        {
+            var target = data.ResinBottles.FirstOrDefault(b => b.Id == result.MergedResin.Id);
+            if (target is not null)
+                CopyResinState(result.PreviousResin, target);
+            else
+                data.ResinBottles.Add(CloneResinBottle(result.PreviousResin));
         }
         if (result.MergedNozzle is not null && result.PreviousNozzle is not null)
         {
@@ -196,6 +274,27 @@ internal static class InventoryOperations
             RemainingGrams = weight,
             SpoolRemainings = Enumerable.Repeat(weight, quantity).ToList(),
             PricePerSpool = Math.Max(0m, stored.PricePerSpool),
+            Notes = stored.Notes,
+            AddedAt = addedAt
+        };
+    }
+
+    private static ResinBottle CreateResinBottleFromShoppingItem(ShoppingItem stored, DateTime? timestamp)
+    {
+        var addedAt = (timestamp ?? DateTime.UtcNow).ToString("O");
+        var brand = string.IsNullOrWhiteSpace(stored.Brand) ? "Other" : stored.Brand.Trim();
+        var weight = stored.SpoolWeightGrams > 0 ? stored.SpoolWeightGrams : 1000;
+        var quantity = Math.Max(1, stored.Quantity);
+        return new ResinBottle
+        {
+            Brand = brand,
+            Type = string.IsNullOrWhiteSpace(stored.Type) ? ReferenceCatalog.DefaultResinTypeForBrand(brand) : stored.Type.Trim(),
+            Color = string.IsNullOrWhiteSpace(stored.Color) ? "Black" : stored.Color.Trim(),
+            BottleWeightGrams = weight,
+            Quantity = quantity,
+            RemainingGrams = weight,
+            BottleRemainings = Enumerable.Repeat(weight, quantity).ToList(),
+            PricePerBottle = Math.Max(0m, stored.PricePerSpool),
             Notes = stored.Notes,
             AddedAt = addedAt
         };
@@ -233,6 +332,21 @@ internal static class InventoryOperations
         AddedAt = source.AddedAt
     };
 
+    private static ResinBottle CloneResinBottle(ResinBottle source) => new()
+    {
+        Id = source.Id,
+        Brand = source.Brand,
+        Type = source.Type,
+        Color = source.Color,
+        BottleWeightGrams = source.BottleWeightGrams,
+        Quantity = source.Quantity,
+        RemainingGrams = source.RemainingGrams,
+        BottleRemainings = source.BottleRemainings?.ToList() ?? new List<int>(),
+        PricePerBottle = source.PricePerBottle,
+        Notes = source.Notes,
+        AddedAt = source.AddedAt
+    };
+
     private static NozzleStock CloneNozzle(NozzleStock source) => new()
     {
         Id = source.Id,
@@ -257,6 +371,20 @@ internal static class InventoryOperations
         target.RemainingGrams = source.RemainingGrams;
         target.SpoolRemainings = source.SpoolRemainings?.ToList() ?? new List<int>();
         target.PricePerSpool = source.PricePerSpool;
+        target.Notes = source.Notes;
+        target.AddedAt = source.AddedAt;
+    }
+
+    private static void CopyResinState(ResinBottle source, ResinBottle target)
+    {
+        target.Brand = source.Brand;
+        target.Type = source.Type;
+        target.Color = source.Color;
+        target.BottleWeightGrams = source.BottleWeightGrams;
+        target.Quantity = source.Quantity;
+        target.RemainingGrams = source.RemainingGrams;
+        target.BottleRemainings = source.BottleRemainings?.ToList() ?? new List<int>();
+        target.PricePerBottle = source.PricePerBottle;
         target.Notes = source.Notes;
         target.AddedAt = source.AddedAt;
     }
@@ -312,6 +440,45 @@ internal static class InventoryOperations
         };
     }
 
+    public static ResinUseResult? RecordResinUse(InventoryData data, Guid bottleId, int bottleIndex, int grams, DateTime? timestamp = null)
+    {
+        var bottle = data.ResinBottles.FirstOrDefault(b => b.Id == bottleId);
+        if (bottle is null) return null;
+        ResinBottleInventory.Normalize(bottle);
+        if (bottle.BottleRemainings.Count == 0 || grams <= 0) return null;
+        if (bottleIndex < 0 || bottleIndex >= bottle.BottleRemainings.Count) bottleIndex = 0;
+        var before = bottle.BottleRemainings[bottleIndex];
+        if (before <= 0) return null;
+        var actualUsed = Math.Min(before, grams);
+        ResinBottleInventory.Consume(bottle, bottleIndex, actualUsed);
+        var entry = HistoryOperations.RecordResinUsed(data, bottle, actualUsed, bottleIndex, timestamp);
+        return new ResinUseResult
+        {
+            Bottle = bottle,
+            BottleIndex = bottleIndex,
+            GramsUsed = actualUsed,
+            HistoryEvent = entry
+        };
+    }
+
+    public static ResinFinishResult? FinishResinBottleAt(InventoryData data, Guid bottleId, int bottleIndex, DateTime? timestamp = null)
+    {
+        var bottle = data.ResinBottles.FirstOrDefault(b => b.Id == bottleId);
+        if (bottle is null) return null;
+        ResinBottleInventory.Normalize(bottle);
+        if (bottleIndex < 0 || bottleIndex >= bottle.BottleRemainings.Count) return null;
+        var remaining = bottle.BottleRemainings[bottleIndex];
+        if (!ResinBottleInventory.FinishAt(bottle, bottleIndex)) return null;
+        var entry = HistoryOperations.RecordResinFinished(data, bottle, remaining, bottleIndex, timestamp);
+        return new ResinFinishResult
+        {
+            Bottle = bottle,
+            BottleIndex = bottleIndex,
+            RemainingGrams = remaining,
+            HistoryEvent = entry
+        };
+    }
+
     public static LowStockAddResult AddLowStockToShoppingList(InventoryData data, LowStockSettings settings, DateTime? timestamp = null)
     {
         var addedAt = (timestamp ?? DateTime.UtcNow).ToString("O");
@@ -347,10 +514,39 @@ internal static class InventoryOperations
             data.ShoppingList.Add(item);
             result.Added.Add(item);
         }
+        foreach (var bottle in data.ResinBottles.Where(settings.IsLowStock).OrderBy(b => b.Brand).ThenBy(b => b.Type).ThenBy(b => b.Color))
+        {
+            if (data.ShoppingList.Any(item =>
+                    IsResinCategory(item.Category) &&
+                    SameText(item.Brand, bottle.Brand) &&
+                    SameText(item.Type, bottle.Type) &&
+                    SameText(item.Color, bottle.Color) &&
+                    item.SpoolWeightGrams == bottle.BottleWeightGrams))
+            {
+                result.AlreadyOnList++;
+                continue;
+            }
+            var item = new ShoppingItem
+            {
+                Category = "Resin",
+                Brand = bottle.Brand,
+                Type = bottle.Type,
+                Color = bottle.Color,
+                SpoolWeightGrams = bottle.BottleWeightGrams,
+                Name = $"{bottle.Brand} {bottle.Type} · {bottle.Color}",
+                Quantity = 1,
+                PricePerSpool = bottle.PricePerBottle,
+                PricePerUnit = 0m,
+                Unit = "bottles",
+                AddedAt = addedAt
+            };
+            data.ShoppingList.Add(item);
+            result.Added.Add(item);
+        }
         foreach (var nozzle in data.Nozzles.Where(settings.IsLowStock).OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter))
         {
             if (data.ShoppingList.Any(item =>
-                    !IsFilamentCategory(item.Category) &&
+                    IsNozzleCategory(item.Category) &&
                     SameText(item.Brand, nozzle.PrinterBrand) &&
                     SameText(item.Type, nozzle.System) &&
                     SameText(item.Diameter, nozzle.Diameter) &&
@@ -404,10 +600,29 @@ internal static class InventoryOperations
         return spool.PricePerSpool * legacyRemaining / spool.SpoolWeightGrams * spool.Quantity;
     }
 
+    public static decimal ResinRemainingValue(ResinBottle bottle)
+    {
+        if (bottle.PricePerBottle <= 0m || bottle.BottleWeightGrams <= 0) return 0m;
+        if (bottle.BottleRemainings is { Count: > 0 })
+        {
+            decimal value = 0m;
+            foreach (var remaining in bottle.BottleRemainings)
+            {
+                var clamped = Math.Max(0, Math.Min(remaining, bottle.BottleWeightGrams));
+                value += bottle.PricePerBottle * clamped / bottle.BottleWeightGrams;
+            }
+            return value;
+        }
+        if (bottle.Quantity <= 0) return 0m;
+        var legacyRemaining = Math.Max(0, Math.Min(bottle.RemainingGrams, bottle.BottleWeightGrams));
+        return bottle.PricePerBottle * legacyRemaining / bottle.BottleWeightGrams * bottle.Quantity;
+    }
+
     public static decimal CalculateInventoryValue(InventoryData data)
     {
         decimal total = 0m;
         foreach (var spool in data.Spools.Where(s => s.Quantity > 0)) total += SpoolRemainingValue(spool);
+        foreach (var bottle in data.ResinBottles.Where(b => b.Quantity > 0)) total += ResinRemainingValue(bottle);
         foreach (var nozzle in data.Nozzles.Where(n => n.Quantity > 0)) total += nozzle.PricePerUnit * nozzle.Quantity;
         return total;
     }
@@ -416,12 +631,13 @@ internal static class InventoryOperations
     {
         decimal total = 0m;
         foreach (var spool in data.Spools.Where(s => s.Quantity > 0)) total += spool.PricePerSpool * spool.Quantity;
+        foreach (var bottle in data.ResinBottles.Where(b => b.Quantity > 0)) total += bottle.PricePerBottle * bottle.Quantity;
         foreach (var nozzle in data.Nozzles.Where(n => n.Quantity > 0)) total += nozzle.PricePerUnit * nozzle.Quantity;
         return total;
     }
 
     public static decimal ShoppingItemUnitPrice(ShoppingItem item) =>
-        IsFilamentCategory(item.Category) ? item.PricePerSpool : item.PricePerUnit;
+        IsFilamentCategory(item.Category) || IsResinCategory(item.Category) ? item.PricePerSpool : item.PricePerUnit;
 
     public static decimal CalculateShoppingEstimate(InventoryData data) =>
         data.ShoppingList.Sum(item => ShoppingItemUnitPrice(item) * Math.Max(0, item.Quantity));
@@ -433,6 +649,15 @@ internal static class InventoryOperations
         3 => source.OrderBy(s => s.Quantity).ThenBy(s => s.Brand).ThenBy(s => s.Type).ToList(),
         4 => source.OrderByDescending(s => s.AddedAt ?? "", StringComparer.Ordinal).ThenBy(s => s.Brand).ThenBy(s => s.Type).ToList(),
         _ => source.OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList()
+    };
+
+    public static List<ResinBottle> SortResinBottles(IEnumerable<ResinBottle> source, int sortIndex) => sortIndex switch
+    {
+        1 => source.OrderBy(b => b.Type).ThenBy(b => b.Brand).ThenBy(b => b.Color).ToList(),
+        2 => source.OrderByDescending(b => b.Quantity).ThenBy(b => b.Brand).ThenBy(b => b.Type).ToList(),
+        3 => source.OrderBy(b => b.Quantity).ThenBy(b => b.Brand).ThenBy(b => b.Type).ToList(),
+        4 => source.OrderByDescending(b => b.AddedAt ?? "", StringComparer.Ordinal).ThenBy(b => b.Brand).ThenBy(b => b.Type).ToList(),
+        _ => source.OrderBy(b => b.Brand).ThenBy(b => b.Type).ThenBy(b => b.Color).ToList()
     };
 
     public static List<NozzleStock> SortNozzles(IEnumerable<NozzleStock> source, int sortIndex) => sortIndex switch

@@ -14,6 +14,7 @@ internal static class ExportService
     public static string BuildInventoryText(InventoryData data, DateTime exportedAt)
     {
         var spools = data.Spools.OrderBy(s => s.Brand).ThenBy(s => s.Type).ThenBy(s => s.Color).ToList();
+        var resins = data.ResinBottles.OrderBy(b => b.Brand).ThenBy(b => b.Type).ThenBy(b => b.Color).ToList();
         var nozzles = data.Nozzles.OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter).ToList();
         const string programName = "Nias Workshop 3D Printing Filament & Supplies";
         var report = new StringBuilder();
@@ -37,6 +38,25 @@ internal static class ExportService
             if (spool.PricePerSpool > 0)
                 report.AppendLine($"    Price: {spool.PricePerSpool:0.00} each · Remaining value: {InventoryOperations.SpoolRemainingValue(spool):0.00}");
             if (!string.IsNullOrWhiteSpace(spool.Notes)) report.AppendLine($"    Notes: {spool.Notes}");
+        }
+        report.AppendLine();
+        report.AppendLine("RESIN");
+        if (resins.Count == 0) report.AppendLine("  (none)");
+        foreach (var bottle in resins)
+        {
+            report.AppendLine($"  {bottle.Brand} · {bottle.Type} · {bottle.Color}");
+            var details = $"{bottle.BottleWeightGrams:N0} g bottle · Qty: {bottle.Quantity}";
+            if (bottle.Quantity <= 0) details += " · Empty / used up";
+            else if (bottle.Quantity == 1) details += $" · Remaining: {ResinBottleInventory.OpenRemaining(bottle):N0} g";
+            else
+            {
+                var perBottle = string.Join(", ", bottle.BottleRemainings.Select(grams => grams.ToString("N0") + " g"));
+                details += $" · Open bottle: {ResinBottleInventory.OpenRemaining(bottle):N0} g · Per bottle: {perBottle}";
+            }
+            report.AppendLine($"    {details}");
+            if (bottle.PricePerBottle > 0)
+                report.AppendLine($"    Price: {bottle.PricePerBottle:0.00} each · Remaining value: {InventoryOperations.ResinRemainingValue(bottle):0.00}");
+            if (!string.IsNullOrWhiteSpace(bottle.Notes)) report.AppendLine($"    Notes: {bottle.Notes}");
         }
         report.AppendLine();
         report.AppendLine("NOZZLES");
@@ -79,6 +99,26 @@ internal static class ExportService
                 Csv(spool.PricePerSpool.ToString("0.00", CultureInfo.InvariantCulture)),
                 Csv(InventoryOperations.SpoolRemainingValue(spool).ToString("0.00", CultureInfo.InvariantCulture)),
                 Csv(spool.Notes)));
+        }
+        foreach (var bottle in data.ResinBottles.OrderBy(b => b.Brand).ThenBy(b => b.Type).ThenBy(b => b.Color))
+        {
+            var totalRemaining = bottle.BottleRemainings.Sum(r => (long)Math.Max(0, r));
+            var perBottle = string.Join(";", bottle.BottleRemainings.Select(r => Math.Max(0, r).ToString(CultureInfo.InvariantCulture)));
+            report.AppendLine(string.Join(",",
+                Csv("Resin"),
+                Csv(bottle.Brand),
+                Csv(bottle.Type),
+                Csv(bottle.Color),
+                Csv(""),
+                Csv(""),
+                Csv(bottle.BottleWeightGrams.ToString(CultureInfo.InvariantCulture)),
+                Csv(bottle.Quantity.ToString(CultureInfo.InvariantCulture)),
+                Csv(perBottle),
+                Csv(ResinBottleInventory.OpenRemaining(bottle).ToString(CultureInfo.InvariantCulture)),
+                Csv(totalRemaining.ToString(CultureInfo.InvariantCulture)),
+                Csv(bottle.PricePerBottle.ToString("0.00", CultureInfo.InvariantCulture)),
+                Csv(InventoryOperations.ResinRemainingValue(bottle).ToString("0.00", CultureInfo.InvariantCulture)),
+                Csv(bottle.Notes)));
         }
         foreach (var nozzle in data.Nozzles.OrderBy(n => n.PrinterBrand).ThenBy(n => n.System).ThenBy(n => n.Diameter))
         {
@@ -184,12 +224,19 @@ internal static class ExportService
         report.AppendLine($"Generated: {generatedAt:yyyy-MM-dd HH:mm}");
         report.AppendLine();
         report.AppendLine($"Filament used in total: {HistoryOperations.TotalFilamentUsed(data):N0} g");
+        report.AppendLine($"Resin used in total: {HistoryOperations.TotalResinUsed(data):N0} g");
         report.AppendLine($"Recorded purchase spend: {HistoryOperations.TotalPurchaseSpend(data):0.00} in {HistoryOperations.PurchaseCount(data)} purchase events");
         report.AppendLine();
         report.AppendLine("FILAMENT USED PER MONTH");
         var usage = HistoryOperations.FilamentUsageByMonth(data);
         if (usage.Count == 0) report.AppendLine("  (none)");
         foreach (var month in usage.Take(24))
+            report.AppendLine($"  {month.Month}: {month.Grams:N0} g across {month.Events} use events");
+        report.AppendLine();
+        report.AppendLine("RESIN USED PER MONTH");
+        var resinUsage = HistoryOperations.ResinUsageByMonth(data);
+        if (resinUsage.Count == 0) report.AppendLine("  (none)");
+        foreach (var month in resinUsage.Take(24))
             report.AppendLine($"  {month.Month}: {month.Grams:N0} g across {month.Events} use events");
         report.AppendLine();
         report.AppendLine("USAGE BY BRAND (LAST 90 DAYS)");

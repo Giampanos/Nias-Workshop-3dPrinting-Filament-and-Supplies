@@ -154,6 +154,8 @@ internal static class EmbeddedStore
         InventoryMigrations.Apply(data);
         if (data.Spools is null) data.Spools = new List<Spool>();
         else data.Spools = data.Spools.Where(s => s is not null).ToList();
+        if (data.ResinBottles is null) data.ResinBottles = new List<ResinBottle>();
+        else data.ResinBottles = data.ResinBottles.Where(b => b is not null).ToList();
         if (data.Nozzles is null) data.Nozzles = new List<NozzleStock>();
         else data.Nozzles = data.Nozzles.Where(n => n is not null).ToList();
         if (data.ShoppingList is null) data.ShoppingList = new List<ShoppingItem>();
@@ -166,6 +168,11 @@ internal static class EmbeddedStore
         {
             spool.PricePerSpool = Math.Max(0m, spool.PricePerSpool);
             SpoolInventory.Normalize(spool);
+        }
+        foreach (var bottle in data.ResinBottles)
+        {
+            bottle.PricePerBottle = Math.Max(0m, bottle.PricePerBottle);
+            ResinBottleInventory.Normalize(bottle);
         }
         foreach (var nozzle in data.Nozzles)
         {
@@ -359,6 +366,7 @@ internal static class InventoryMemory
                 LastPath = key.GetValue("LastPath") as string ?? "",
                 Generation = ReadLong(key.GetValue("Generation")),
                 FilamentCount = ReadInt(key.GetValue("FilamentCount")),
+                ResinCount = ReadInt(key.GetValue("ResinCount")),
                 NozzleCount = ReadInt(key.GetValue("NozzleCount")),
                 ShoppingCount = ReadInt(key.GetValue("ShoppingCount")),
                 LastWarningPath = key.GetValue("LastWarningPath") as string ?? "",
@@ -381,6 +389,7 @@ internal static class InventoryMemory
             key.SetValue("LastPath", Application.ExecutablePath, RegistryValueKind.String);
             key.SetValue("Generation", generation, RegistryValueKind.QWord);
             key.SetValue("FilamentCount", data.Spools.Count, RegistryValueKind.DWord);
+            key.SetValue("ResinCount", data.ResinBottles.Count, RegistryValueKind.DWord);
             key.SetValue("NozzleCount", data.Nozzles.Count, RegistryValueKind.DWord);
             key.SetValue("ShoppingCount", data.ShoppingList.Count, RegistryValueKind.DWord);
             key.DeleteValue("LastWarningPath", throwOnMissingValue: false);
@@ -436,6 +445,7 @@ internal static class InventoryWarning
         public string LastPath { get; set; } = "";
         public long Generation { get; set; }
         public int FilamentCount { get; set; }
+        public int ResinCount { get; set; }
         public int NozzleCount { get; set; }
         public int ShoppingCount { get; set; }
         public string LastWarningPath { get; set; } = "";
@@ -446,9 +456,9 @@ internal static class InventoryWarning
     public static bool ShouldWarn(bool hasInventoryStreams, InventoryData data, string currentPath, RememberedState? remembered)
     {
         if (hasInventoryStreams) return false;
-        if (data.Spools.Count > 0 || data.Nozzles.Count > 0 || data.ShoppingList.Count > 0) return false;
+        if (data.Spools.Count > 0 || data.ResinBottles.Count > 0 || data.Nozzles.Count > 0 || data.ShoppingList.Count > 0) return false;
         if (remembered is null) return false;
-        var rememberedItems = remembered.FilamentCount + remembered.NozzleCount + remembered.ShoppingCount;
+        var rememberedItems = remembered.FilamentCount + remembered.ResinCount + remembered.NozzleCount + remembered.ShoppingCount;
         if (rememberedItems <= 0 || string.IsNullOrWhiteSpace(remembered.LastPath)) return false;
         if (string.Equals(remembered.LastWarningPath, currentPath, StringComparison.OrdinalIgnoreCase)) return false;
         return true;

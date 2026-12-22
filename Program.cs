@@ -8,12 +8,12 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Nias Workshop 3D Printing Filament & Supplies")]
-[assembly: AssemblyDescription("3D printing filament, nozzle and shopping inventory")]
+[assembly: AssemblyDescription("3D printing filament, SLA resin, nozzle and shopping inventory")]
 [assembly: AssemblyCompany("Nias Workshop")]
 [assembly: AssemblyProduct("NiasWorkshop")]
-[assembly: AssemblyVersion("1.5.5.0")]
-[assembly: AssemblyFileVersion("1.5.5.0")]
-[assembly: AssemblyInformationalVersion("1.5.5")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyInformationalVersion("1.6.0")]
 
 namespace NiasWorkshop;
 

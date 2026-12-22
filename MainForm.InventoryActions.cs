@@ -10,7 +10,8 @@ public sealed partial class MainForm
     private void AddForActiveTab()
     {
         if (mainTabs.SelectedTab == historyPage || mainTabs.SelectedTab == aboutPage) return;
-        if (mainTabs.SelectedTab == nozzlePage) AddNozzle();
+        if (mainTabs.SelectedTab == resinPage) AddResin();
+        else if (mainTabs.SelectedTab == nozzlePage) AddNozzle();
         else if (mainTabs.SelectedTab == shoppingPage) AddShoppingItem();
         else AddSpool();
     }
@@ -112,6 +113,104 @@ public sealed partial class MainForm
         if (!CommitWithUndo("change filament quantity", () => SpoolInventory.SetQuantity(stored, quantity))) return;
         SyncQuantityDropdowns($"spool:{spool.Id}", stored.Quantity);
         RefreshFilamentViews();
+    }
+
+    private void AddResin(ResinBottle? existing = null)
+    {
+        using var form = new ResinEditForm(existing);
+        if (form.ShowDialog(this) != DialogResult.OK) return;
+        var updated = new ResinBottle
+        {
+            Id = existing?.Id ?? Guid.NewGuid(),
+            Brand = form.BrandValue,
+            Type = form.TypeValue,
+            Color = form.ColorValue,
+            PricePerBottle = form.PricePerBottle,
+            Notes = form.NotesValue,
+            AddedAt = existing is null ? DateTime.UtcNow.ToString("O") : (existing.AddedAt ?? "")
+        };
+        ResinBottleInventory.ApplyExplicitEdit(updated, form.BottleRemainings, form.BottleWeightGrams);
+        if (existing is null)
+        {
+            var duplicate = InventoryOperations.FindDuplicateResinBottle(data, updated);
+            var label = "add resin";
+            Action mutation;
+            if (duplicate is not null)
+            {
+                var choice = MessageBox.Show(this,
+                    $"A matching resin already exists:\n\n{duplicate.Brand} {duplicate.Type} · {duplicate.Color} · {duplicate.BottleWeightGrams:N0} g\nQuantity in stock: {duplicate.Quantity}\n\n" +
+                    "Yes = Merge into existing (add bottles)\nNo = Add as a separate entry\nCancel = Go back",
+                    "Possible duplicate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+                if (choice == DialogResult.Cancel) return;
+                if (choice == DialogResult.Yes)
+                {
+                    label = "merge resin";
+                    mutation = () =>
+                    {
+                        InventoryOperations.MergeResinBottle(duplicate, updated);
+                        HistoryOperations.RecordChange(data, HistoryOperations.TypeEdited, "Resin",
+                            $"Merged {updated.Brand} {updated.Type} · {updated.Color} (+{updated.Quantity} bottle{(updated.Quantity == 1 ? "" : "s")})");
+                    };
+                }
+                else
+                {
+                    mutation = () =>
+                    {
+                        data.ResinBottles.Add(updated);
+                        HistoryOperations.RecordChange(data, HistoryOperations.TypeAdded, "Resin",
+                            $"Added {updated.Brand} {updated.Type} · {updated.Color} ({updated.Quantity} bottle{(updated.Quantity == 1 ? "" : "s")})");
+                    };
+                }
+            }
+            else
+            {
+                mutation = () =>
+                {
+                    data.ResinBottles.Add(updated);
+                    HistoryOperations.RecordChange(data, HistoryOperations.TypeAdded, "Resin",
+                        $"Added {updated.Brand} {updated.Type} · {updated.Color} ({updated.Quantity} bottle{(updated.Quantity == 1 ? "" : "s")})");
+                };
+            }
+            if (!CommitWithUndo(label, mutation)) return;
+        }
+        else
+        {
+            var oldLabel = $"{existing!.Brand} {existing.Type} · {existing.Color}";
+            var newLabel = $"{updated.Brand} {updated.Type} · {updated.Color}";
+            if (!CommitWithUndo("edit resin", () =>
+                {
+                    data.ResinBottles[data.ResinBottles.FindIndex(b => b.Id == existing.Id)] = updated;
+                    HistoryOperations.RecordChange(data, HistoryOperations.TypeEdited, "Resin",
+                        oldLabel == newLabel
+                            ? $"Edited resin {newLabel} ({updated.Quantity} bottle{(updated.Quantity == 1 ? "" : "s")})"
+                            : $"Edited resin {oldLabel} → {newLabel}");
+                })) return;
+        }
+        RefreshResinViews();
+    }
+
+    private void EditResin(ResinBottle bottle) => AddResin(bottle);
+
+    private void DeleteResin(ResinBottle bottle)
+    {
+        if (MessageBox.Show(this, $"Delete {bottle.Brand} {bottle.Type} · {bottle.Color} from inventory?", "Delete resin",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        if (!CommitWithUndo("delete resin", () =>
+            {
+                data.ResinBottles.RemoveAll(b => b.Id == bottle.Id);
+                HistoryOperations.RecordChange(data, HistoryOperations.TypeDeleted, "Resin",
+                    $"Deleted {bottle.Brand} {bottle.Type} · {bottle.Color} ({bottle.Quantity} bottle{(bottle.Quantity == 1 ? "" : "s")})");
+            })) return;
+        RefreshResinViews();
+    }
+
+    private void UpdateResinQuantity(ResinBottle bottle, int quantity)
+    {
+        var stored = data.ResinBottles.FirstOrDefault(b => b.Id == bottle.Id);
+        if (stored is null) return;
+        if (!CommitWithUndo("change resin quantity", () => ResinBottleInventory.SetQuantity(stored, quantity))) return;
+        SyncQuantityDropdowns($"resin:{bottle.Id}", stored.Quantity);
+        RefreshResinViews();
     }
 
     internal static void RebuildNozzleSystemSuggestions(ComboBox printerBrand, ComboBox nozzleSystem)
@@ -250,7 +349,7 @@ public sealed partial class MainForm
     private void AddShoppingItem(ShoppingItem? existing = null)
     {
         using var form = new EntryForm(existing is null ? "Add shopping-list item" : "Edit shopping-list item");
-        var category = form.AddCombo("Item type", ["Filament", "Nozzle"], existing?.Category ?? "Filament");
+        var category = form.AddCombo("Item type", ["Filament", "Resin", "Nozzle"], InventoryOperations.IsResinCategory(existing?.Category) ? "Resin" : InventoryOperations.IsNozzleCategory(existing?.Category) ? "Nozzle" : "Filament");
 
         var brand = form.AddEditableCombo("Filament brand", ReferenceCatalog.FilamentBrands, existing?.Category == "Filament" ? existing.Brand : "Bambu Lab");
         var filamentTypes = ReferenceCatalog.TypesForBrand(existing?.Category == "Filament" ? existing.Brand : "Bambu Lab").ToList();
@@ -262,6 +361,16 @@ public sealed partial class MainForm
         form.AddEditableCombo("Filament diameter", ["1.75 mm", "2.85 mm", "3.00 mm"], existing?.Category == "Filament" ? existing.Diameter : "1.75 mm");
         form.AddNumber("Spool weight (grams)", existing?.Category == "Filament" ? existing.SpoolWeightGrams : 1000, 1, 100000);
         form.AddMoney("Price per spool", existing?.Category == "Filament" ? existing.PricePerSpool : 0m, 0m, 1000000m);
+
+        var resinBrand = form.AddEditableCombo("Resin brand", ReferenceCatalog.ResinBrands, existing?.Category == "Resin" ? existing.Brand : "Elegoo");
+        var resinTypes = ReferenceCatalog.TypesForResinBrand(existing?.Category == "Resin" ? existing.Brand : "Elegoo").ToList();
+        if (existing is not null && existing.Category == "Resin" && !string.IsNullOrWhiteSpace(existing.Type) && !resinTypes.Contains(existing.Type, StringComparer.OrdinalIgnoreCase)) resinTypes.Add(existing.Type);
+        var resinType = form.AddEditableCombo("Resin type", resinTypes, existing?.Category == "Resin" ? existing.Type : ReferenceCatalog.DefaultResinTypeForBrand("Elegoo"));
+        var resinColors = ReferenceCatalog.ResinColorsForBrand(existing?.Category == "Resin" ? existing.Brand : "Elegoo").ToList();
+        if (existing is not null && existing.Category == "Resin" && !string.IsNullOrWhiteSpace(existing.Color) && !resinColors.Contains(existing.Color, StringComparer.OrdinalIgnoreCase)) resinColors.Add(existing.Color);
+        var resinColor = form.AddEditableCombo("Resin color", resinColors, existing?.Category == "Resin" ? existing.Color : "Gray");
+        form.AddNumber("Bottle weight (grams)", existing?.Category == "Resin" ? existing.SpoolWeightGrams : 1000, 1, 100000);
+        form.AddMoney("Price per bottle", existing?.Category == "Resin" ? existing.PricePerSpool : 0m, 0m, 1000000m);
 
         var shoppingPrinterBrand = existing?.Category == "Nozzle" ? existing.Brand : "Bambu Lab";
         var printerBrand = form.AddEditableCombo("Printer brand", ReferenceCatalog.PrinterBrands, shoppingPrinterBrand);
@@ -279,15 +388,42 @@ public sealed partial class MainForm
         printerBrand.TextChanged += (_, _) => RebuildNozzleSystemSuggestions(printerBrand, nozzleSystem);
 
         var filamentFields = new[] { "Filament brand", "Filament type", "Filament color", "Filament diameter", "Spool weight (grams)", "Price per spool" };
+        var resinFields = new[] { "Resin brand", "Resin type", "Resin color", "Bottle weight (grams)", "Price per bottle" };
         var nozzleFields = new[] { "Printer brand", "Nozzle system", "Nozzle diameter", "Nozzle material", "Price per nozzle" };
         void SetShoppingFields()
         {
             var isFilament = InventoryOperations.IsFilamentCategory(category.Text);
+            var isResin = InventoryOperations.IsResinCategory(category.Text);
+            var isNozzle = InventoryOperations.IsNozzleCategory(category.Text);
             foreach (var field in filamentFields) form.SetFieldVisible(field, isFilament);
-            foreach (var field in nozzleFields) form.SetFieldVisible(field, !isFilament);
+            foreach (var field in resinFields) form.SetFieldVisible(field, isResin);
+            foreach (var field in nozzleFields) form.SetFieldVisible(field, isNozzle);
         }
         category.TextChanged += (_, _) => SetShoppingFields();
         SetShoppingFields();
+
+        resinBrand.TextChanged += (_, _) =>
+        {
+            if (!ReferenceCatalog.ResinBrands.Contains(resinBrand.Text, StringComparer.OrdinalIgnoreCase) &&
+                !string.Equals(resinBrand.Text, "Other", StringComparison.OrdinalIgnoreCase)) return;
+            var availableTypes = ReferenceCatalog.TypesForResinBrand(resinBrand.Text);
+            var keepType = availableTypes.Contains(resinType.Text, StringComparer.OrdinalIgnoreCase) ? resinType.Text : ReferenceCatalog.DefaultResinTypeForBrand(resinBrand.Text);
+            resinType.BeginUpdate();
+            resinType.Items.Clear();
+            resinType.Items.AddRange(availableTypes.Cast<object>().ToArray());
+            resinType.Text = keepType;
+            Theme.ClearSelection(resinType);
+            resinType.EndUpdate();
+
+            var availableColors = ReferenceCatalog.ResinColorsForBrand(resinBrand.Text);
+            var keepColor = availableColors.Contains(resinColor.Text, StringComparer.OrdinalIgnoreCase) ? resinColor.Text : availableColors[0];
+            resinColor.BeginUpdate();
+            resinColor.Items.Clear();
+            resinColor.Items.AddRange(availableColors.Cast<object>().ToArray());
+            resinColor.Text = keepColor;
+            Theme.ClearSelection(resinColor);
+            resinColor.EndUpdate();
+        };
 
         brand.TextChanged += (_, _) =>
         {
@@ -314,28 +450,64 @@ public sealed partial class MainForm
         };
         if (form.ShowDialog(this) != DialogResult.OK) return;
         var isFilament = InventoryOperations.IsFilamentCategory(category.Text);
-        var itemBrand = form.Value(isFilament ? "Filament brand" : "Printer brand");
-        var itemType = form.Value(isFilament ? "Filament type" : "Nozzle system");
-        var itemColor = isFilament ? form.Value("Filament color") : "";
-        var diameter = form.Value(isFilament ? "Filament diameter" : "Nozzle diameter");
-        var material = isFilament ? "" : form.Value("Nozzle material");
+        var isResin = !isFilament && InventoryOperations.IsResinCategory(category.Text);
+        string itemBrand, itemType, itemColor, diameter, material, name, unit;
+        int spoolWeightGrams;
+        decimal pricePerSpool, pricePerUnit;
+        if (isFilament)
+        {
+            itemBrand = form.Value("Filament brand");
+            itemType = form.Value("Filament type");
+            itemColor = form.Value("Filament color");
+            diameter = form.Value("Filament diameter");
+            material = "";
+            spoolWeightGrams = form.Number("Spool weight (grams)");
+            pricePerSpool = form.Money("Price per spool");
+            pricePerUnit = 0m;
+            unit = "spools";
+            name = $"{itemBrand} {itemType} · {itemColor}";
+        }
+        else if (isResin)
+        {
+            itemBrand = form.Value("Resin brand");
+            itemType = form.Value("Resin type");
+            itemColor = form.Value("Resin color");
+            diameter = "";
+            material = "";
+            spoolWeightGrams = form.Number("Bottle weight (grams)");
+            pricePerSpool = form.Money("Price per bottle");
+            pricePerUnit = 0m;
+            unit = "bottles";
+            name = $"{itemBrand} {itemType} · {itemColor}";
+        }
+        else
+        {
+            itemBrand = form.Value("Printer brand");
+            itemType = form.Value("Nozzle system");
+            itemColor = "";
+            diameter = form.Value("Nozzle diameter");
+            material = form.Value("Nozzle material");
+            spoolWeightGrams = 0;
+            pricePerSpool = 0m;
+            pricePerUnit = form.Money("Price per nozzle");
+            unit = "pcs";
+            name = $"{itemBrand} {itemType} · {diameter} {material}";
+        }
         var updated = new ShoppingItem
         {
             Id = existing?.Id ?? Guid.NewGuid(),
-            Category = isFilament ? "Filament" : "Nozzle",
+            Category = isFilament ? "Filament" : isResin ? "Resin" : "Nozzle",
             Brand = itemBrand,
             Type = itemType,
             Color = itemColor,
             Diameter = diameter,
             Material = material,
-            SpoolWeightGrams = isFilament ? form.Number("Spool weight (grams)") : 0,
-            Name = isFilament
-                ? $"{itemBrand} {itemType} · {itemColor}"
-                : $"{itemBrand} {itemType} · {diameter} {material}",
+            SpoolWeightGrams = spoolWeightGrams,
+            Name = name,
             Quantity = form.Number("Quantity needed"),
-            PricePerSpool = isFilament ? form.Money("Price per spool") : 0m,
-            PricePerUnit = isFilament ? 0m : form.Money("Price per nozzle"),
-            Unit = isFilament ? "spools" : "pcs",
+            PricePerSpool = pricePerSpool,
+            PricePerUnit = pricePerUnit,
+            Unit = unit,
             Notes = form.Value("Notes"),
             AddedAt = existing is null ? DateTime.UtcNow.ToString("O") : (existing.AddedAt ?? "")
         };
@@ -485,18 +657,111 @@ public sealed partial class MainForm
             UpdateStatus($"●  FINISHED SPOOL ({finishResult.RemainingGrams:N0} g REMAINING)");
     }
 
+    private void UseResin(ResinBottle bottle)
+    {
+        var stored = data.ResinBottles.FirstOrDefault(b => b.Id == bottle.Id);
+        if (stored is null) return;
+        ResinBottleInventory.Normalize(stored);
+        if (stored.BottleRemainings.Count == 0)
+        {
+            MessageBox.Show(this, "There is no bottle left to use for this resin.", "Use resin",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var active = stored.BottleRemainings[0];
+        using var form = new EntryForm($"Use resin (open bottle: {active:N0} g)");
+        ComboBox? bottleChoice = null;
+        if (stored.BottleRemainings.Count > 1)
+        {
+            var choices = stored.BottleRemainings
+                .Select((grams, index) => $"Bottle {index + 1} — {grams:N0} g" + (index == 0 ? " (open)" : ""))
+                .ToList();
+            bottleChoice = form.AddCombo("Bottle to use", choices, choices[0]);
+            bottleChoice.DropDownStyle = ComboBoxStyle.DropDownList;
+            bottleChoice.SelectedIndex = 0;
+        }
+        form.AddNumber("Grams used", Math.Min(100, active), 0, 1000000);
+        if (form.ShowDialog(this) != DialogResult.OK) return;
+        var used = form.Number("Grams used");
+        if (used <= 0) return;
+        var bottleIndex = bottleChoice?.SelectedIndex ?? 0;
+        if (bottleIndex < 0 || bottleIndex >= stored.BottleRemainings.Count)
+            bottleIndex = 0;
+        if (stored.BottleRemainings[bottleIndex] <= 0)
+        {
+            MessageBox.Show(this, "That bottle is already empty. Choose another bottle or finish it.", "Use resin",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        ResinUseResult? useResult = null;
+        if (!CommitWithUndo("use resin", () => useResult = InventoryOperations.RecordResinUse(data, stored.Id, bottleIndex, used))) return;
+        RefreshViews();
+        if (useResult is not null)
+            UpdateStatus($"●  USED {useResult.GramsUsed:N0} g OF RESIN");
+    }
+
+    private void FinishResinBottle(ResinBottle bottle)
+    {
+        var stored = data.ResinBottles.FirstOrDefault(b => b.Id == bottle.Id);
+        if (stored is null) return;
+        ResinBottleInventory.Normalize(stored);
+        if (stored.BottleRemainings.Count == 0)
+        {
+            MessageBox.Show(this, "There is no bottle to finish for this resin.", "Finish bottle",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var bottleIndex = 0;
+        if (stored.BottleRemainings.Count > 1)
+        {
+            var choices = stored.BottleRemainings
+                .Select((grams, index) => $"Bottle {index + 1} — {grams:N0} g" + (index == 0 ? " (open)" : ""))
+                .ToList();
+            using var choiceForm = new EntryForm("Finish bottle", "Finish");
+            var choice = choiceForm.AddCombo("Bottle to finish", choices, choices[0]);
+            choice.DropDownStyle = ComboBoxStyle.DropDownList;
+            choice.SelectedIndex = 0;
+            if (choiceForm.ShowDialog(this) != DialogResult.OK) return;
+            bottleIndex = choice.SelectedIndex;
+            if (bottleIndex < 0 || bottleIndex >= stored.BottleRemainings.Count) return;
+        }
+        var remaining = stored.BottleRemainings[bottleIndex];
+        var remainingCount = stored.BottleRemainings.Count - 1;
+        var detail = remainingCount == 0
+            ? "This removes the last bottle from inventory."
+            : $"{remainingCount} other bottle(s) will remain in inventory.";
+        if (MessageBox.Show(this, $"Finish bottle {bottleIndex + 1} ({remaining:N0} g remaining)?\n\n{detail}\n\nYou can undo this with the Undo button or Ctrl+Z.",
+                "Finish bottle", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+
+        ResinFinishResult? finishResult = null;
+        if (!CommitWithUndo("finish resin bottle", () => finishResult = InventoryOperations.FinishResinBottleAt(data, stored.Id, bottleIndex))) return;
+        RefreshViews();
+        if (finishResult is not null)
+            UpdateStatus($"●  FINISHED BOTTLE ({finishResult.RemainingGrams:N0} g REMAINING)");
+    }
+
     private void MarkShoppingPurchased(ShoppingItem item)
     {
         var stored = data.ShoppingList.FirstOrDefault(s => s.Id == item.Id);
         if (stored is null) return;
         var mergeWithExisting = false;
         var duplicateSpool = InventoryOperations.FindDuplicateSpoolForPurchase(data, stored);
-        var duplicateNozzle = duplicateSpool is null ? InventoryOperations.FindDuplicateNozzleForPurchase(data, stored) : null;
+        var duplicateResin = duplicateSpool is null ? InventoryOperations.FindDuplicateResinForPurchase(data, stored) : null;
+        var duplicateNozzle = duplicateSpool is null && duplicateResin is null ? InventoryOperations.FindDuplicateNozzleForPurchase(data, stored) : null;
         if (duplicateSpool is not null)
         {
             var choice = MessageBox.Show(this,
                 $"A matching filament already exists:\n\n{duplicateSpool.Brand} {duplicateSpool.Type} · {duplicateSpool.Color} · {duplicateSpool.Diameter} · {duplicateSpool.SpoolWeightGrams:N0} g\nQuantity in stock: {duplicateSpool.Quantity}\n\n" +
                 "Yes = Merge into existing (add spools)\nNo = Add as a separate entry\nCancel = Go back",
+                "Possible duplicate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+            if (choice == DialogResult.Cancel) return;
+            mergeWithExisting = choice == DialogResult.Yes;
+        }
+        else if (duplicateResin is not null)
+        {
+            var choice = MessageBox.Show(this,
+                $"A matching resin already exists:\n\n{duplicateResin.Brand} {duplicateResin.Type} · {duplicateResin.Color} · {duplicateResin.BottleWeightGrams:N0} g\nQuantity in stock: {duplicateResin.Quantity}\n\n" +
+                "Yes = Merge into existing (add bottles)\nNo = Add as a separate entry\nCancel = Go back",
                 "Possible duplicate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
             if (choice == DialogResult.Cancel) return;
             mergeWithExisting = choice == DialogResult.Yes;
