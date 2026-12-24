@@ -31,9 +31,9 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 *Nozzles: spare nozzle stock with quantities and quick actions, with **Add nozzle** above the list.*
 
-![Overview page showing filament rows and resin rows with low-stock markers, remaining percentages, forecasts and Use, Finish, Edit and Delete controls, above a toolbar starting with Export list before Export CSV, followed by print, backup, low-stock and settings buttons, with Export backup next to Import backups](screenshots/overview.png)
+![Overview page showing filament rows and resin rows with low-stock markers, remaining percentages, forecasts and Use, Finish, Edit and Delete controls, above a toolbar with export, print, low-stock and settings actions](screenshots/overview.png)
 
-*Overview: filament, resin and nozzle stock together, with export, print, backup and settings actions.*
+*Overview: filament, resin and nozzle stock together, with export, print, low-stock and settings actions. Backups and Google Drive sync live on the Backups & File Sync tab.*
 
 ![History page showing Export history CSV above Print history, each with an explanatory note, above lifetime filament and resin used, spend history, monthly filament usage and projected run-out](screenshots/history.png)
 
@@ -42,6 +42,10 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 ![Shopping list page showing filament, nozzle and resin items with quantities, prices and Bought controls, and the Add shopping item button first in the toolbar](screenshots/shopping-list.png)
 
 *Shopping list: filament, resin and nozzle restock items with prices that move into inventory when purchased.*
+
+![Backups & File Sync tab showing Google Drive Sync, Backups, Import Backup and Export Backup actions above backup status, rotating backup and Google Drive sync status cards](screenshots/backups-sync.png)
+
+*Backups & File Sync: Google Drive sync for the companion Android app, rotating automatic backups, and manual **Import Backup** / **Export Backup**.*
 
 ![About tab showing the app identity card, application details, update controls, privacy and safety notes and project links](screenshots/about.png)
 
@@ -55,7 +59,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
   each section heading, and dark dialogs, combo boxes and scrollbars (system
   colours are kept in high-contrast mode). On short windows the sidebar
   tightens its brand block and privacy note and makes the navigation list
-  scrollable so all seven tabs stay reachable.
+  scrollable so all eight tabs stay reachable.
 - **Filament inventory** with 176 embedded brand suggestions and
   about 2,490 brand-specific product-line choices, plus color and diameter
   suggestions, quantity, price per spool, spool weight and notes. The offline
@@ -102,15 +106,24 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
   recently finished spools and bottles, filament and resin usage by month,
   filament usage by brand, projected filament and resin run-out, and up to 500
   recent events.
-- **About tab** under History with the brand mark, version/build, author, MIT
-  license, copyright, platform and code-signing details, update controls,
-  privacy notes and links to GitHub, the latest release, the signing policy
-  and the license, plus **Copy version info**.
+- **About tab** at the bottom of the sidebar, below Backups & File Sync, with
+  the brand mark, version/build, author, MIT license, copyright, platform and
+  code-signing details, update controls, privacy notes and links to GitHub,
+  the latest release, the signing policy and the license, plus **Copy version
+  info**.
 - **Undo** for all inventory and shopping-list changes (up to 20 steps per
   session) with an action-specific Undo tooltip.
+- **Backups & File Sync tab** above About groups **Google Drive Sync**,
+  **Backups**, **Import Backup** and **Export Backup**.
 - **Automatic backups**, one-click restore and startup recovery, a backup
-  reminder, and manual atomic **Export backup** / **Import backups** to a
+  reminder, and manual atomic **Export Backup** / **Import Backup** to a
   `.json` file you choose.
+- **Google Drive sync (Android + Windows)** through the JSON file that Google
+  Drive for Desktop keeps in `My Drive\Nias Workshop\NiasWorkshop-sync.json`:
+  auto-detect or pick a file, smart startup/`Sync now` sync, debounced
+  auto-push after local changes and auto-pull after Drive updates, plus manual
+  **Pull from Drive** / **Push to Drive**. No Google sign-in, OAuth or API key
+  is needed in the app.
 - **Missing-data and storage-location warnings** for copied/replaced EXEs and
   for network, cloud-synced or non-NTFS volumes.
 - **Single instance per EXE location** with save-conflict detection.
@@ -134,7 +147,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 - **Crash reporting:** a themed dialog with **Copy details** and a rolling log
   in `%LOCALAPPDATA%\NiasWorkshop\error.log`.
 - **Keyboard shortcuts:** `Ctrl+F` search, `Ctrl+N` add item for the active
-  tab, `Ctrl+Z` undo, `Ctrl+1`–`Ctrl+7` switch tabs.
+  tab, `Ctrl+Z` undo, `Ctrl+1`–`Ctrl+8` switch tabs.
 
 ## Contents
 
@@ -151,6 +164,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 - [Overview, search and filters](#overview-search-and-filters)
 - [Forecasts and history](#forecasts-and-history)
 - [Undo, backups and recovery](#undo-backups-and-recovery)
+- [Google Drive sync (Android + Windows)](#google-drive-sync-android--windows)
 - [Import, export and printing](#import-export-and-printing)
 - [Settings and About](#settings-and-about)
 - [Keyboard shortcuts](#keyboard-shortcuts)
@@ -219,10 +233,11 @@ approver), and privacy details.
 5. Add restock items on the **Shopping list** tab (filament, resin or nozzle)
    and use **Bought** to move a purchased item into inventory and record its
    spend.
-6. Open **Overview** for the combined stock list and export/print/backup
-   actions, and **History** for usage and spend insights.
-7. Occasionally choose **Export backup** on Overview to keep a restorable
-   `.json` snapshot somewhere safe.
+6. Open **Overview** for the combined stock list and export/print actions,
+   **Backups & File Sync** for backups and Google Drive sync, and **History**
+   for usage and spend insights.
+7. Occasionally choose **Export Backup** on **Backups & File Sync** to keep a
+   restorable `.json` snapshot somewhere safe.
 
 ## Inventory storage: one EXE, no sidecar files
 
@@ -238,12 +253,12 @@ Saves alternate between the two inventory streams so an interrupted write
 leaves the newest valid generation intact. Before each save, the previous
 persisted generation is copied into a rotating ring of 10 backup streams
 (`:NiasBackup0` … `:NiasBackup9`). Each backup stores the generation, save
-timestamp (UTC) and full inventory snapshot. **Backups** on the Overview tab
-lists them and restores a selected backup; the current inventory is backed up
-first, and a restore can be undone.
+timestamp (UTC) and full inventory snapshot. **Backups** on the
+**Backups & File Sync** tab lists them and restores a selected backup; the
+current inventory is backed up first, and a restore can be undone.
 
-**Export backup** writes a restorable snapshot to any `.json` file you choose,
-and **Import backups** validates and restores such a file. These files are only
+**Export Backup** writes a restorable snapshot to any `.json` file you choose,
+and **Import Backup** validates and restores such a file. These files are only
 created or chosen manually through dialogs — the app never creates automatic
 sidecar data files. Import replaces the current inventory, backs it up first,
 and can be undone. Backup files are written atomically (temp file + replace)
@@ -365,8 +380,8 @@ saved.
   mark purchased, use grams, finish spool or bottle, add low-stock items, and
   restore/import backup — up to 20 steps per session.
 - Automatic rotating backups (10 slots) are taken before each save.
-- **Backup reminder** appears on the Overview tab when the last manual export
-  is older than 14 days or 40 saves behind.
+- **Backup reminder** on the Overview tab appears when the last manual export
+  is older than 14 days or 40 saves behind, with an **Export Backup** shortcut.
 - **Storage-location warning** banner appears when the EXE is on a network
   path, cloud-synced folder or non-NTFS volume.
 - **Single instance per EXE location** prevents two copies from opening at
@@ -375,6 +390,42 @@ saved.
 - **Crash recovery:** unreadable data with a newer valid generation falls back
   to the intact stream; missing streams with built-in backups offer restore at
   startup.
+
+## Google Drive sync (Android + Windows)
+
+- Open the **Backups & File Sync** tab (`Ctrl+7`) and choose **Google Drive
+  Sync** to keep this PC and the companion Android app in sync through the same
+  `NiasWorkshopInventoryBackup` JSON format (`Version: 1`, `SchemaVersion: 2`,
+  with `Spools`, `ResinBottles`, `Nozzles`, `ShoppingList`, `History` and
+  `HistoryTotals`). The app only reads and writes a local synced file managed
+  by Google Drive for Desktop; it has no Google sign-in, OAuth, API key or
+  cloud SDK.
+- Target file: `My Drive\Nias Workshop\NiasWorkshop-sync.json`. **Auto-detect &
+  Enable** checks ready drives for `<Drive>:\My Drive`, then
+  `%USERPROFILE%\Google Drive\My Drive` and `%USERPROFILE%\My Drive`, and
+  creates the `Nias Workshop` folder when missing. **Choose file...** lets you
+  pick or create any `.json` sync file instead. The path, enabled flag,
+  auto-sync flag and last-synced UTC timestamp are saved under
+  `HKCU\Software\NiasWorkshop`.
+- **Smart sync** runs at startup and from **Sync now**: if the sync file is
+  missing the local inventory is pushed; if the remote `ExportedAtUtc` is more
+  than 2 seconds newer than the last sync the remote data is imported; if local
+  inventory changed after the last sync the local data is pushed. Every push
+  sets `ExportedAtUtc` to the current UTC time in ISO-8601 format.
+- **Auto-sync** (on by default when enabled) debounces local saves by about
+  2 seconds before pushing and watches the sync file with `FileSystemWatcher`
+  to pull remote updates after about 1.5 seconds. Incoming imports go through
+  the normal inventory save/backup path and undo history, and are suppressed
+  from triggering an immediate push. Optional extra fields such as `ColorHex`
+  on Android spools are ignored safely.
+- Writes are atomic: the app writes `NiasWorkshop-sync.json.tmp` beside the
+  target, replaces the sync file, and retries transient `IOException` locks up
+  to 3 times with a 300 ms delay. Malformed JSON shows a non-blocking status
+  error and leaves local inventory untouched.
+- The dialog also has **Pull from Drive**, **Push to Drive** and **Disconnect**;
+  disconnecting clears this PC's sync settings and leaves the JSON file in
+  Google Drive untouched. Manual **Export Backup** / **Import Backup** are
+  unchanged.
 
 ## Export and printing
 
@@ -396,7 +447,8 @@ saved.
   nozzle quantity) and saves them to `HKCU\Software\NiasWorkshop`.
 - Window placement is remembered as the window is moved or resized, and the
   default 2240 × 1480 size is clamped to the available screen working area.
-- The **About** tab (below History, `Ctrl+7`) shows the app brand mark, full
+- The **About** tab (below Backups & File Sync, `Ctrl+8`) shows the app brand
+  mark, full
   product name, version and build number, author, MIT license, copyright,
   platform and code-signing status (read from the EXE's Authenticode
   certificate, with unsigned-build wording when none is present), plus
@@ -422,7 +474,7 @@ saved.
 | `Ctrl+F` | Focus search (switches to Filament if search is hidden) |
 | `Ctrl+N` | Add item for the active tab (Filament, Resin, Nozzles or Shopping list) |
 | `Ctrl+Z` | Undo the last inventory change |
-| `Ctrl+1` – `Ctrl+7` | Switch to Filament, Resin, Nozzles, Overview, Shopping list, History, About |
+| `Ctrl+1` – `Ctrl+8` | Switch to Filament, Resin, Nozzles, Overview, Shopping list, History, Backups & File Sync, About |
 
 ## Accessibility and crash reporting
 
@@ -455,8 +507,12 @@ saved.
 - Update downloads are temporary files under `%TEMP%\NiasWorkshopUpdate`;
   downloads older than a day are removed automatically on a later launch.
 - Inventory stays inside the EXE on your own PC. Backup and export files are
-  written only when you choose **Export backup** (or export a list/CSV), and
+  written only when you choose **Export Backup** (or export a list/CSV), and
   print previews stay local.
+- Google Drive sync is off until you enable it and only reads/writes the JSON
+  file you choose (normally inside your Google Drive for Desktop folder), which
+  Google Drive then uploads under its own account and settings. The app itself
+  makes no Google network requests.
 - The only registry data is the small settings/memory key described under
   [Inventory storage](#inventory-storage-one-exe-no-sidecar-files).
 
@@ -617,7 +673,7 @@ CODE_SIGNING_POLICY.md  Code signing status, SignPath Foundation policy, process
   filesystems strip them.
 - **Keep the inventory-bearing EXE safe.** A fresh build, repo or Desktop copy
   has no embedded inventory. Put your real inventory-bearing EXE somewhere safe
-  and keep using that file, and occasionally use **Export backup** to keep a
+  and keep using that file, and occasionally use **Export Backup** to keep a
   restorable file elsewhere. Exporting a text/CSV list from Overview is a
   snapshot, not a restorable backup.
 - **Moving the EXE.** To move or back up an inventory safely, keep using the
