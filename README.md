@@ -43,6 +43,10 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 *Shopping list: filament, resin and nozzle restock items with prices that move into inventory when purchased.*
 
+![Backups & File Sync tab showing Google Drive Sync, Backups, Import Backup and Export Backup actions above backup status, rotating backup and Google Drive sync status cards](screenshots/backups-sync.png)
+
+*Backups & File Sync: Google Drive sync for the companion Android app, rotating automatic backups, and manual **Import Backup** / **Export Backup**.*
+
 ![About tab showing the app identity card, application details, update controls, privacy and safety notes and project links](screenshots/about.png)
 
 *About: version and build details, update checks and startup preference, privacy notes and project links.*
@@ -102,10 +106,11 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
   recently finished spools and bottles, filament and resin usage by month,
   filament usage by brand, projected filament and resin run-out, and up to 500
   recent events.
-- **About tab** at the bottom of the sidebar, below Backups & File Sync, with the brand mark, version/build, author, MIT
-  license, copyright, platform and code-signing details, update controls,
-  privacy notes and links to GitHub, the latest release, the signing policy
-  and the license, plus **Copy version info**.
+- **About tab** at the bottom of the sidebar, below Backups & File Sync, with
+  the brand mark, version/build, author, MIT license, copyright, platform and
+  code-signing details, update controls, privacy notes and links to GitHub,
+  the latest release, the signing policy and the license, plus **Copy version
+  info**.
 - **Undo** for all inventory and shopping-list changes (up to 20 steps per
   session) with an action-specific Undo tooltip.
 - **Backups & File Sync tab** above About groups **Google Drive Sync**,
@@ -442,7 +447,8 @@ saved.
   nozzle quantity) and saves them to `HKCU\Software\NiasWorkshop`.
 - Window placement is remembered as the window is moved or resized, and the
   default 2240 × 1480 size is clamped to the available screen working area.
-- The **About** tab (below Backups & File Sync, `Ctrl+8`) shows the app brand mark, full
+- The **About** tab (below Backups & File Sync, `Ctrl+8`) shows the app brand
+  mark, full
   product name, version and build number, author, MIT license, copyright,
   platform and code-signing status (read from the EXE's Authenticode
   certificate, with unsigned-build wording when none is present), plus
