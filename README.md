@@ -1,7 +1,7 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
-[![Latest release](https://img.shields.io/badge/release-v1.6.0-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.6.1-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 [![build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/actions)
@@ -12,7 +12,7 @@ per-bottle remaining grams, low-stock alerts, usage history and run-out
 forecasts, and produces plain-text, CSV and printable lists — all from one
 single-file executable.
 
-Version **1.6.0**. No installer, no telemetry and no sidecar data files:
+Version **1.6.1**. No installer, no telemetry and no sidecar data files:
 inventory is stored inside the EXE itself in NTFS alternate data streams.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/tree/source) branch.
@@ -603,7 +603,7 @@ to the `source` branch, pull requests and manual dispatches:
    workflow artifacts.
 
 Tag-based releases use `.github/workflows/release.yml`: pushing a tag such as
-`v1.6.0` verifies the tag matches the version in `Program.cs`, runs the tests,
+`v1.6.1` verifies the tag matches the version in `Program.cs`, runs the tests,
 builds the EXE, optionally signs it when repository secrets
 `NIAS_SIGN_CERT_BASE64` and `NIAS_SIGN_CERT_PASSWORD` are configured, and
 creates a GitHub Release with the built

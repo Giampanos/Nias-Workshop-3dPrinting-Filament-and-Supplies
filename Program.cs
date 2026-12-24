@@ -11,9 +11,9 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("3D printing filament, SLA resin, nozzle and shopping inventory")]
 [assembly: AssemblyCompany("Nias Workshop")]
 [assembly: AssemblyProduct("NiasWorkshop")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
-[assembly: AssemblyInformationalVersion("1.6.0")]
+[assembly: AssemblyVersion("1.6.1.0")]
+[assembly: AssemblyFileVersion("1.6.1.0")]
+[assembly: AssemblyInformationalVersion("1.6.1")]
 
 namespace NiasWorkshop;
 
