@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 
 namespace NiasWorkshop.Tests
@@ -75,6 +77,11 @@ namespace NiasWorkshop.Tests
             Run("InventoryOperations resin use, finish, history and insights", ResinUsageAndHistory);
             Run("ExportService and ImportService resin round-trip", ResinExportImportRoundTrip);
             Run("ViewLogic resin filtering, sorting and empty messages", ViewLogicResinFiltering);
+            Run("GoogleDriveSync discovery candidates and folder creation", GoogleDriveSyncDiscoveryBehavior);
+            Run("GoogleDriveSync settings persistence", GoogleDriveSyncSettingsPersistence);
+            Run("GoogleDriveSync JSON compatibility and ColorHex", GoogleDriveSyncJsonCompatibility);
+            Run("GoogleDriveSync atomic write, retry and timestamps", GoogleDriveSyncAtomicWriteAndRetry);
+            Run("GoogleDriveSync service smart sync, guard and errors", GoogleDriveSyncServiceBehavior);
 
             Console.WriteLine();
             Console.WriteLine($"Passed: {passed}, Failed: {failed}");
@@ -107,6 +114,9 @@ namespace NiasWorkshop.Tests
             Assert(values.SequenceEqual(expected),
                 $"Expected [{string.Join(", ", expected)}], got [{string.Join(", ", values)}]");
         }
+
+        private static T RunSync<T>(Func<Task<T>> operation) =>
+            Task.Run(operation).GetAwaiter().GetResult();
 
         private static Spool NewSpool(int quantity, params int[] remainings) => new()
         {
@@ -2471,6 +2481,315 @@ namespace NiasWorkshop.Tests
             Assert(ViewLogic.EmptyMessage("resin", "", 0).IndexOf("resin", StringComparison.Ordinal) >= 0 &&
                    ViewLogic.EmptyMessage("resin", "abc", 0).IndexOf("search", StringComparison.Ordinal) >= 0,
                 "Empty resin messages should explain empty stock and searches");
+        }
+
+        private static void GoogleDriveSyncDiscoveryBehavior()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "NiasWorkshop-sync-discovery-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var profile = Path.Combine(root, "profile");
+                var driveRoot = Path.Combine(root, "drive");
+                var mountedMyDrive = Path.Combine(driveRoot, "My Drive");
+                var profileGoogleMyDrive = Path.Combine(profile, "Google Drive", "My Drive");
+                var profileMyDrive = Path.Combine(profile, "My Drive");
+                Directory.CreateDirectory(mountedMyDrive);
+                Directory.CreateDirectory(profileGoogleMyDrive);
+                Directory.CreateDirectory(profileMyDrive);
+                var existing = new HashSet<string>(
+                    [mountedMyDrive, profileGoogleMyDrive, profileMyDrive],
+                    StringComparer.OrdinalIgnoreCase);
+
+                var candidates = GoogleDriveSyncDiscovery.CandidateMyDriveRoots(
+                    profile, [driveRoot], path => existing.Contains(path));
+                Assert(candidates.Count == 3, "Expected three candidate My Drive roots, got " + candidates.Count);
+                Assert(candidates[0] == mountedMyDrive && candidates[1] == profileGoogleMyDrive &&
+                       candidates[2] == profileMyDrive,
+                    "Mounted drive My Drive should be checked before user-profile fallbacks");
+                var deduped = GoogleDriveSyncDiscovery.CandidateMyDriveRoots(
+                    profile, [driveRoot, driveRoot], path => existing.Contains(path));
+                Assert(deduped.Count == 3, "Duplicate drive roots should be removed");
+
+                var syncPath = GoogleDriveSyncDiscovery.CreateDefaultSyncPath(mountedMyDrive);
+                Assert(syncPath == Path.Combine(mountedMyDrive, "Nias Workshop", "NiasWorkshop-sync.json"),
+                    "Default sync path should be <My Drive>\\Nias Workshop\\NiasWorkshop-sync.json");
+                Assert(Directory.Exists(Path.Combine(mountedMyDrive, "Nias Workshop")),
+                    "Auto-detect path creation should create the Nias Workshop folder");
+
+                var manualPath = Path.Combine(root, "manual", "Custom", "my-sync.json");
+                var prepared = GoogleDriveSyncDiscovery.PrepareManualSyncPath(manualPath);
+                Assert(prepared == Path.GetFullPath(manualPath), "Manual path should be normalized");
+                Assert(Directory.Exists(Path.GetDirectoryName(prepared)!),
+                    "Manual path preparation should create the parent folder");
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
+        }
+
+        private static void GoogleDriveSyncSettingsPersistence()
+        {
+            var original = SettingsStore.LoadGoogleDriveSync();
+            try
+            {
+                var path = Path.Combine(Path.GetTempPath(), "NiasWorkshop-sync-settings.json");
+                var stamp = new DateTimeOffset(2026, 12, 24, 10, 11, 12, TimeSpan.Zero).AddTicks(1234567);
+                SettingsStore.SaveGoogleDriveSync(new GoogleDriveSyncSettings
+                {
+                    Enabled = true,
+                    AutoSync = false,
+                    SyncFilePath = path,
+                    LastSyncedUtc = stamp
+                });
+                var loaded = SettingsStore.LoadGoogleDriveSync();
+                Assert(loaded.Enabled, "Enabled flag should persist");
+                Assert(!loaded.AutoSync, "Auto-sync false should persist");
+                Assert(loaded.SyncFilePath == path, "Sync file path should persist");
+                Assert(loaded.LastSyncedUtc.HasValue &&
+                       Math.Abs((loaded.LastSyncedUtc.Value - stamp).TotalSeconds) < 1,
+                    "Last synced UTC should persist as ISO-8601 UTC");
+
+                SettingsStore.ClearGoogleDriveSync();
+                var cleared = SettingsStore.LoadGoogleDriveSync();
+                Assert(!cleared.Enabled, "Cleared settings should be disabled");
+                Assert(cleared.AutoSync, "Cleared settings should restore AutoSync default true");
+                Assert(cleared.SyncFilePath == "" && cleared.LastSyncedUtc is null,
+                    "Cleared settings should drop path and last-synced timestamp");
+            }
+            finally
+            {
+                SettingsStore.ClearGoogleDriveSync();
+                if (original.Enabled || !original.AutoSync || original.SyncFilePath.Length > 0 || original.LastSyncedUtc.HasValue)
+                    SettingsStore.SaveGoogleDriveSync(original);
+            }
+        }
+
+        private static void GoogleDriveSyncJsonCompatibility()
+        {
+            var data = new InventoryData();
+            var spool = NewSpool(1, 800);
+            spool.Brand = "SyncSpool";
+            spool.Type = "PLA";
+            spool.Color = "Black";
+            data.Spools.Add(spool);
+            var bottle = NewResinBottle(1, 700);
+            bottle.Brand = "SyncResin";
+            data.ResinBottles.Add(bottle);
+            data.Nozzles.Add(new NozzleStock
+            {
+                PrinterBrand = "Bambu Lab",
+                System = "A1",
+                Diameter = "0.4 mm",
+                Material = "Brass",
+                Quantity = 2
+            });
+            data.ShoppingList.Add(new ShoppingItem { Name = "Sync shopping", Category = "Filament", Quantity = 1 });
+            data.History.Add(new HistoryEvent
+            {
+                TimestampUtc = "2026-12-24T08:00:00.0000000Z",
+                EventType = HistoryOperations.TypeRestore,
+                Category = "Backup",
+                Summary = "Sync compatibility"
+            });
+
+            var exportedAt = new DateTimeOffset(2026, 12, 24, 8, 30, 0, TimeSpan.Zero);
+            var json = EmbeddedStore.SerializeBackupJson(data, exportedAt);
+            Assert(json.IndexOf("\"Format\":\"NiasWorkshopInventoryBackup\"", StringComparison.Ordinal) >= 0,
+                "Sync JSON should use the backup format marker");
+            Assert(json.IndexOf("\"Version\":1", StringComparison.Ordinal) >= 0,
+                "Sync JSON should use backup Version 1");
+            Assert(json.IndexOf("\"ExportedAtUtc\":\"2026-12-24T08:30:00.0000000+00:00\"", StringComparison.Ordinal) >= 0 ||
+                   json.IndexOf("\"ExportedAtUtc\":\"2026-12-24T08:30:00.0000000Z\"", StringComparison.Ordinal) >= 0,
+                "Sync JSON should carry an ISO-8601 UTC export timestamp");
+            Assert(json.IndexOf("\"SchemaVersion\":2", StringComparison.Ordinal) >= 0,
+                "Sync JSON should use SchemaVersion 2");
+            Assert(json.IndexOf("\"ResinBottles\"", StringComparison.Ordinal) >= 0 &&
+                   json.IndexOf("\"HistoryTotals\"", StringComparison.Ordinal) >= 0,
+                "Sync JSON should include resin and history totals fields");
+
+            var document = EmbeddedStore.ParseBackupJson(json);
+            Assert(document.Format == "NiasWorkshopInventoryBackup" && document.Version == 1,
+                "Sync document metadata should round-trip");
+            Assert(GoogleDriveSyncTime.TryParseUtc(document.ExportedAtUtc, out var parsedExported) &&
+                   parsedExported == exportedAt,
+                "ExportedAtUtc should parse back to the same UTC instant");
+            Assert(document.Data.SchemaVersion == 2 && document.Data.Spools.Count == 1 &&
+                   document.Data.ResinBottles.Count == 1 && document.Data.Nozzles.Count == 1 &&
+                   document.Data.ShoppingList.Count == 1 && document.Data.History.Count == 1,
+                "Sync document should round-trip all inventory categories");
+
+            var withColorHex = json.Replace("\"Color\":\"Black\"", "\"Color\":\"Black\",\"ColorHex\":\"#112233\"");
+            Assert(withColorHex.IndexOf("ColorHex", StringComparison.Ordinal) >= 0,
+                "Test JSON should contain optional ColorHex");
+            var content = GoogleDriveSyncFile.ParseSyncContent(withColorHex);
+            Assert(content.Data.Spools.Count == 1 && content.Data.Spools[0].Brand == "SyncSpool",
+                "Optional spool ColorHex should be ignored without failing deserialization");
+            Assert(!string.IsNullOrWhiteSpace(content.Json), "Parsed sync content should keep the raw JSON for hashing");
+        }
+
+        private static void GoogleDriveSyncAtomicWriteAndRetry()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "NiasWorkshop-sync-file-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, "NiasWorkshop-sync.json");
+            try
+            {
+                GoogleDriveSyncFile.WriteAtomic(path, "{\"a\":1}");
+                Assert(File.ReadAllText(path) == "{\"a\":1}", "Atomic write should create the target file");
+                Assert(!File.Exists(path + ".tmp"), "Atomic write should leave no .tmp file");
+                GoogleDriveSyncFile.WriteAtomic(path, "{\"a\":2}");
+                Assert(File.ReadAllText(path) == "{\"a\":2}", "Atomic write should replace an existing file");
+                Assert(!File.Exists(path + ".tmp"), "Atomic replace should leave no .tmp file");
+
+                var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                var release = new Thread(() =>
+                {
+                    Thread.Sleep(150);
+                    locked.Dispose();
+                });
+                release.Start();
+                try
+                {
+                    GoogleDriveSyncFile.WriteAtomic(path, "{\"a\":3}");
+                }
+                finally
+                {
+                    release.Join();
+                }
+                Assert(File.ReadAllText(path) == "{\"a\":3}",
+                    "Atomic write should retry a transient IOException lock and succeed");
+                Assert(!File.Exists(path + ".tmp"), "Retry success should clean up the .tmp file");
+
+                Assert(GoogleDriveSyncTime.TryParseUtc("2026-12-24T10:11:12.1234567+00:00", out var offsetStamp) &&
+                       offsetStamp.Offset == TimeSpan.Zero, "Offset ISO-8601 UTC timestamps should parse");
+                Assert(GoogleDriveSyncTime.TryParseUtc("2026-12-24T10:11:12Z", out var zuluStamp) &&
+                       zuluStamp.Offset == TimeSpan.Zero, "Zulu ISO-8601 UTC timestamps should parse");
+                Assert(!GoogleDriveSyncTime.TryParseUtc("", out _) &&
+                       !GoogleDriveSyncTime.TryParseUtc("not a timestamp", out _),
+                    "Blank or malformed timestamps should not parse");
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            }
+        }
+
+        private static void GoogleDriveSyncServiceBehavior()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "NiasWorkshop-sync-service-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, "NiasWorkshop-sync.json");
+            try
+            {
+                using var service = new GoogleDriveSyncService();
+                var local = new InventoryData();
+                var localSpool = NewSpool(1, 800);
+                localSpool.Brand = "Local";
+                local.Spools.Add(localSpool);
+                DateTimeOffset? lastSynced = null;
+                DateTimeOffset? localChanged = null;
+                InventoryData? imported = null;
+                Task<bool> Apply(InventoryData incoming)
+                {
+                    imported = incoming;
+                    return Task.FromResult(true);
+                }
+
+                // Missing sync file -> push current local data.
+                var first = RunSync(() => service.SmartSyncAsync(path, () => EmbeddedStore.Clone(local),
+                    () => lastSynced, () => localChanged, Apply));
+                Assert(first.Kind == GoogleDriveSyncResultKind.Pushed && first.Success && first.LastSyncedUtc.HasValue,
+                    "Missing sync file should push local data");
+                Assert(File.Exists(path) && !File.Exists(path + ".tmp"),
+                    "Push should create NiasWorkshop-sync.json atomically");
+                var pushedContent = GoogleDriveSyncFile.ReadSyncFile(path);
+                Assert(pushedContent.Data.Spools.Count == 1 && pushedContent.Data.Spools[0].Brand == "Local",
+                    "Pushed file should contain the local inventory");
+                Assert(service.IsRecentSelfWrite(File.ReadAllText(path)),
+                    "Service should recognise its own recent write");
+
+                // Existing remote newer than null last-synced -> pull.
+                var remote = new InventoryData();
+                var remoteSpool = NewSpool(1, 500);
+                remoteSpool.Brand = "Remote";
+                remote.Spools.Add(remoteSpool);
+                var remoteTime = DateTimeOffset.UtcNow.AddSeconds(10);
+                GoogleDriveSyncFile.WriteAtomic(path, EmbeddedStore.SerializeBackupJson(remote, remoteTime));
+                imported = null;
+                var pulled = RunSync(() => service.SmartSyncAsync(path, () => EmbeddedStore.Clone(local),
+                    () => lastSynced, () => localChanged, Apply));
+                Assert(pulled.Kind == GoogleDriveSyncResultKind.Pulled && imported is not null &&
+                       imported.Spools.Count == 1 && imported.Spools[0].Brand == "Remote",
+                    "Newer remote export should be imported");
+                Assert(pulled.LastSyncedUtc.HasValue && pulled.LastSyncedUtc.Value >= remoteTime,
+                    "Pull should advance last-synced to cover the remote timestamp");
+                lastSynced = pulled.LastSyncedUtc;
+
+                // Same remote and no local change -> no-op.
+                var unchanged = RunSync(() => service.SmartSyncAsync(path, () => EmbeddedStore.Clone(local),
+                    () => lastSynced, () => localChanged, Apply));
+                Assert(unchanged.Kind == GoogleDriveSyncResultKind.None,
+                    "Unchanged remote and local data should be a no-op");
+
+                // Local change after last-synced -> push (remote export is older than last sync).
+                var newerLocal = new InventoryData();
+                var newerSpool = NewSpool(1, 650);
+                newerSpool.Brand = "Local2";
+                newerLocal.Spools.Add(newerSpool);
+                lastSynced = DateTimeOffset.UtcNow.AddSeconds(-30);
+                GoogleDriveSyncFile.WriteAtomic(path,
+                    EmbeddedStore.SerializeBackupJson(remote, lastSynced.Value.AddSeconds(-5)));
+                localChanged = lastSynced.Value.AddSeconds(5);
+                var repushed = RunSync(() => service.SmartSyncAsync(path, () => EmbeddedStore.Clone(newerLocal),
+                    () => lastSynced, () => localChanged, Apply));
+                Assert(repushed.Kind == GoogleDriveSyncResultKind.Pushed &&
+                       repushed.LastSyncedUtc.HasValue && repushed.LastSyncedUtc.Value > lastSynced.Value,
+                    "Local change after last-synced should push");
+                lastSynced = repushed.LastSyncedUtc;
+                var updatedContent = GoogleDriveSyncFile.ReadSyncFile(path);
+                Assert(updatedContent.Data.Spools.Count == 1 && updatedContent.Data.Spools[0].Brand == "Local2",
+                    "Pushed file should contain the newer local inventory");
+
+                // Watcher auto-pull ignores our own recent write.
+                imported = null;
+                var ignored = RunSync(() => service.PullIfChangedAsync(path, () => lastSynced, Apply));
+                Assert(ignored.Kind == GoogleDriveSyncResultKind.None && imported is null,
+                    "Watcher auto-pull should ignore this PC's own write");
+
+                // Watcher auto-pull imports a genuinely newer remote file.
+                var remoteTime2 = lastSynced!.Value.AddSeconds(10);
+                GoogleDriveSyncFile.WriteAtomic(path, EmbeddedStore.SerializeBackupJson(remote, remoteTime2));
+                imported = null;
+                var autoPulled = RunSync(() => service.PullIfChangedAsync(path, () => lastSynced, Apply));
+                Assert(autoPulled.Kind == GoogleDriveSyncResultKind.Pulled && imported is not null &&
+                       imported.Spools.Count == 1 && imported.Spools[0].Brand == "Remote",
+                    "Watcher auto-pull should import a newer remote change");
+                Assert(autoPulled.LastSyncedUtc.HasValue && autoPulled.LastSyncedUtc.Value >= remoteTime2,
+                    "Auto-pull should advance last-synced");
+
+                // Malformed JSON returns a non-throwing error result.
+                File.WriteAllText(path, "{not valid json");
+                var malformed = RunSync(() => service.SmartSyncAsync(path, () => EmbeddedStore.Clone(local),
+                    () => autoPulled.LastSyncedUtc, () => localChanged, Apply));
+                Assert(malformed.Kind == GoogleDriveSyncResultKind.Error &&
+                       !string.IsNullOrWhiteSpace(malformed.Message),
+                    "Malformed sync JSON should return an error result without throwing");
+                var malformedAuto = RunSync(() => service.PullIfChangedAsync(path, () => autoPulled.LastSyncedUtc, Apply));
+                Assert(malformedAuto.Kind == GoogleDriveSyncResultKind.Error,
+                    "Watcher auto-pull should return an error for malformed JSON");
+
+                service.ConfigureWatcher(path);
+                service.Dispose();
+                service.Dispose();
+                var afterDispose = RunSync(() => service.PushNowAsync(path, () => EmbeddedStore.Clone(local)));
+                Assert(afterDispose.Kind == GoogleDriveSyncResultKind.Error,
+                    "Disposed service should not perform sync operations");
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            }
         }
 
         private static void AssertSystemContains(string printerBrand, params string[] expectedFragments)

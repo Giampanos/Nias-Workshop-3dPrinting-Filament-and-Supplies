@@ -36,6 +36,7 @@ public sealed partial class MainForm : Form
     private readonly TabPage nozzlePage = new("Nozzles");
     private readonly TabPage shoppingPage = new("Shopping list");
     private readonly TabPage historyPage = new("History");
+    private readonly TabPage backupSyncPage = new("Backups & File Sync");
     private readonly TabPage aboutPage = new("About");
     private readonly Panel filamentCards = new();
     private readonly Panel resinCards = new();
@@ -43,6 +44,7 @@ public sealed partial class MainForm : Form
     private readonly Panel overviewList = new();
     private readonly Panel shoppingCards = new();
     private readonly Panel historyCards = new();
+    private readonly Panel backupSyncCards = new();
     private readonly Label status = new();
     private bool synchronizingQuantities;
     private bool applyingViewState;
@@ -94,6 +96,9 @@ public sealed partial class MainForm : Form
         if (!smokeTest) loaded = TryRecoverFromBackups(loaded);
         data = loaded.Data;
         currentGeneration = loaded.Generation;
+        lastLocalChangeUtc = loaded.SavedAtUtc.HasValue
+            ? new DateTimeOffset(DateTime.SpecifyKind(loaded.SavedAtUtc.Value.ToUniversalTime(), DateTimeKind.Utc))
+            : null;
         var remembered = InventoryMemory.Load();
         lastBackupExportUtc = remembered?.LastBackupExportUtc;
         lastBackupExportGeneration = remembered?.LastBackupExportGeneration ?? 0;
@@ -119,6 +124,7 @@ public sealed partial class MainForm : Form
         ForeColor = text;
         DoubleBuffered = true;
         BuildUi();
+        SetupGoogleDriveSync();
         ApplyViewState(PageKey(filamentPage));
         lastFilterPage = mainTabs.SelectedTab;
         RefreshViews();
@@ -139,6 +145,7 @@ public sealed partial class MainForm : Form
             }
             CheckInventoryStreams(loaded);
             if (!skipUpdateCheck && checkForUpdates) StartStartupUpdateCheck();
+            StartGoogleDriveSync();
         };
         Resize += (_, _) => SchedulePlacementSave();
         Move += (_, _) => SchedulePlacementSave();
@@ -151,6 +158,7 @@ public sealed partial class MainForm : Form
         {
             searchTimer.Stop();
             placementTimer.Stop();
+            DisposeGoogleDriveSync();
             smokeTimer?.Stop();
             smokeTimer?.Dispose();
             smokeTimer = null;
@@ -193,6 +201,7 @@ public sealed partial class MainForm : Form
         ResizeListRows(overviewList);
         ResizeListRows(shoppingCards);
         ResizeListRows(historyCards);
+        ResizeListRows(backupSyncCards);
         LayoutAboutPage();
         RefreshViews();
     }
@@ -246,6 +255,7 @@ public sealed partial class MainForm : Form
         page == overviewPage ? "overview" :
         page == shoppingPage ? "shopping" :
         page == historyPage ? "history" :
+        page == backupSyncPage ? "backups" :
         page == aboutPage ? "about" : "filament";
 
     private TabViewState CurrentViewState()
@@ -339,7 +349,7 @@ public sealed partial class MainForm : Form
             $"Nias Workshop last saw inventory at:\n{remembered.LastPath}\n({summary})\n\n" +
             backupLine + "\n\n" +
             "If you copied or replaced this EXE, Windows may have left its inventory data streams behind. " +
-            "Open the original EXE from that location, or use Import backups on the Overview tab to restore a backup file you exported earlier.\n\n" +
+            "Open the original EXE from that location, or use Import Backup on the Backups & File Sync tab to restore a backup file you exported earlier.\n\n" +
             "If this is a new empty inventory, you can ignore this message.",
             "Inventory data not found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
@@ -401,7 +411,7 @@ public sealed partial class MainForm : Form
         var menu = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, BackColor = panel, FlowDirection = FlowDirection.TopDown,
-            WrapContents = false, Padding = new Padding(menuSide, 10, 0, 0), AutoScroll = false
+            WrapContents = false, Padding = new Padding(menuSide, 6, 0, 0), AutoScroll = false
         };
         sidebarLayout.Controls.Add(menu, 0, 1);
         menu.Controls.Add(new Label
@@ -418,7 +428,7 @@ public sealed partial class MainForm : Form
                 FlatStyle = FlatStyle.Flat, BackColor = panel, ForeColor = muted, Font = Theme.BodyFont,
                 TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 4, 0),
                 Cursor = Cursors.Hand, UseMnemonic = false, UseVisualStyleBackColor = false,
-                AccessibleName = label + " tab"
+                AutoEllipsis = true, AccessibleName = label + " tab"
             };
             button.FlatAppearance.BorderColor = line;
             button.FlatAppearance.BorderSize = 1;
@@ -435,14 +445,18 @@ public sealed partial class MainForm : Form
         var overviewNav = MakeNavButton("\u25A4   Overview", "Overview", overviewPage, "Ctrl+4");
         var shoppingNav = MakeNavButton("\u25A3   Shopping list", "Shopping list", shoppingPage, "Ctrl+5");
         var historyNav = MakeNavButton("\u25D4   History", "History", historyPage, "Ctrl+6");
-        var aboutNav = MakeNavButton("\u24D8   About", "About", aboutPage, "Ctrl+7");
-        menu.Controls.AddRange([filamentNav, resinNav, nozzleNav, overviewNav, shoppingNav, historyNav, aboutNav]);
+        var backupSyncNav = MakeNavButton("\u21C4  Backups & File Sync", "Backups & File Sync", backupSyncPage, "Ctrl+7");
+        // Keep the final pair (Backups & File Sync + About) visually grouped and
+        // spaced below the inventory and history tabs.
+        backupSyncNav.Margin = new Padding(0, 48, 0, 2);
+        var aboutNav = MakeNavButton("\u24D8   About", "About", aboutPage, "Ctrl+8");
+        menu.Controls.AddRange([filamentNav, resinNav, nozzleNav, overviewNav, shoppingNav, historyNav, backupSyncNav, aboutNav]);
 
         var privacy = new Label
         {
             Text = "\u25CF  PRIVATE BY DESIGN\r\n\r\nLocal inventory.\r\nStored inside this EXE.",
             Dock = DockStyle.Fill, BackColor = panel, ForeColor = green,
-            Padding = new Padding(menuSide, 12, 12, 8), Font = Theme.RowDetailFont, UseMnemonic = false
+            Padding = new Padding(menuSide, 6, 12, 4), Font = Theme.RowDetailFont, UseMnemonic = false
         };
         sidebarLayout.Controls.Add(privacy, 0, 2);
         sidebarPanel = sidebar;
@@ -553,7 +567,7 @@ public sealed partial class MainForm : Form
         mainTabs.Location = new Point(-2, -2);
         mainTabs.Size = new Size(100, 100);
         Theme.EnableDarkTheme(mainTabs);
-        foreach (var page in new[] { filamentPage, resinPage, nozzlePage, overviewPage, shoppingPage, historyPage, aboutPage })
+        foreach (var page in new[] { filamentPage, resinPage, nozzlePage, overviewPage, shoppingPage, historyPage, backupSyncPage, aboutPage })
         {
             page.BackColor = ink;
             page.ForeColor = text;
@@ -645,6 +659,7 @@ public sealed partial class MainForm : Form
                 (overviewNav, overviewPage),
                 (shoppingNav, shoppingPage),
                 (historyNav, historyPage),
+                (backupSyncNav, backupSyncPage),
                 (aboutNav, aboutPage)
             })
             {
@@ -681,6 +696,11 @@ public sealed partial class MainForm : Form
                 titleText = "Usage history";
                 subtitleText = "Lifetime filament and resin used, spend, monthly usage, and the latest 500 recorded events.";
             }
+            else if (page == backupSyncPage)
+            {
+                titleText = "Backups & File Sync";
+                subtitleText = "Protect inventory with backups and keep it in sync with the companion Android app through Google Drive.";
+            }
             else if (page == aboutPage)
             {
                 titleText = "About";
@@ -713,6 +733,7 @@ public sealed partial class MainForm : Form
         SetupCards(overviewList);
         SetupCards(shoppingCards);
         SetupCards(historyCards);
+        SetupCards(backupSyncCards);
 
         // Primary add actions sit directly above each list's section heading;
         // the cards fill the remaining page area below.
@@ -736,9 +757,6 @@ public sealed partial class MainForm : Form
         overviewToolbar.Controls.Add(MakeSecondaryButton("Export CSV", (_, _) => ExportOverviewCsv()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Print list", (_, _) => PrintInventoryList()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Print labels", (_, _) => PrintSpoolLabels()));
-        overviewToolbar.Controls.Add(MakeSecondaryButton("Backups", (_, _) => OpenBackups()));
-        overviewToolbar.Controls.Add(MakeSecondaryButton("Import backups", (_, _) => ImportBackupFile()));
-        overviewToolbar.Controls.Add(MakeSecondaryButton("Export backup", (_, _) => ExportBackupFile()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Add low-stock to list", (_, _) => AddLowStockToShoppingList()));
         overviewToolbar.Controls.Add(MakeSecondaryButton("Settings", (_, _) => OpenSettings()));
         overviewPage.Controls.Add(overviewList);
@@ -799,6 +817,15 @@ public sealed partial class MainForm : Form
         historyToolbar.Controls.Add(historyLayout);
         historyPage.Controls.Add(historyCards);
         historyPage.Controls.Add(historyToolbar);
+
+        var backupSyncToolbar = MakePageToolbar();
+        backupSyncToolbar.Controls.Add(MakeSecondaryButton("Google Drive Sync", (_, _) => OpenGoogleDriveSync()));
+        backupSyncToolbar.Controls.Add(MakeSecondaryButton("Backups", (_, _) => OpenBackups()));
+        backupSyncToolbar.Controls.Add(MakeSecondaryButton("Import Backup", (_, _) => ImportBackupFile()));
+        backupSyncToolbar.Controls.Add(MakeSecondaryButton("Export Backup", (_, _) => ExportBackupFile()));
+        backupSyncPage.Controls.Add(backupSyncCards);
+        backupSyncPage.Controls.Add(backupSyncToolbar);
+
         aboutPage.Controls.Add(BuildAboutPage());
 
         // Everything above was authored at 96 DPI; scale the whole shell once
@@ -826,8 +853,8 @@ public sealed partial class MainForm : Form
 
         var fullBrand = S(196);
         var fullPrivacy = S(118);
-        var compactBrand = S(136);
-        var compactPrivacy = S(90);
+        var compactBrand = S(108);
+        var compactPrivacy = S(72);
         var compact = height < fullBrand + fullPrivacy + menuNeed;
         var brandRow = compact ? compactBrand : fullBrand;
         var privacyRow = compact ? compactPrivacy : fullPrivacy;
@@ -835,10 +862,10 @@ public sealed partial class MainForm : Form
 
         if (compact)
         {
-            var logo = S(84);
-            sidebarBrandMark.SetBounds((S(280) - logo) / 2, S(6), logo, logo);
-            sidebarBrandName.SetBounds(0, S(95), S(280), S(22));
-            sidebarBrandTag.SetBounds(0, S(119), S(280), S(14));
+            var logo = S(56);
+            sidebarBrandMark.SetBounds((S(280) - logo) / 2, S(3), logo, logo);
+            sidebarBrandName.SetBounds(0, S(61), S(280), S(20));
+            sidebarBrandTag.SetBounds(0, S(82), S(280), S(14));
         }
         else
         {
@@ -893,7 +920,7 @@ public sealed partial class MainForm : Form
     }
 
     // Wrapping action row used at the top of the Filament, Nozzles, Overview,
-    // Shopping and History pages. It grows downwards when the window is narrow.
+    // Shopping, History and Backups & File Sync pages. It grows downwards when the window is narrow.
     private FlowLayoutPanel MakePageToolbar() => new()
     {
         Dock = DockStyle.Top,
@@ -927,7 +954,7 @@ public sealed partial class MainForm : Form
     private void UpdateFilterBar()
     {
         var page = mainTabs.SelectedTab;
-        var showFilterBar = page != historyPage && page != aboutPage;
+        var showFilterBar = page != historyPage && page != backupSyncPage && page != aboutPage;
         filterHost.Visible = showFilterBar;
         if (filterRowStyle is not null) filterRowStyle.Height = showFilterBar ? S(52) : 0;
         var showStockFilter = page != shoppingPage;
@@ -1034,8 +1061,10 @@ public sealed partial class MainForm : Form
                 result = new EmbeddedStore.SaveResult { Generation = EmbeddedStore.Save(data) };
             }
             currentGeneration = result.Generation;
+            lastLocalChangeUtc = DateTimeOffset.UtcNow;
             InventoryMemory.SaveRemembered(data, currentGeneration);
             UpdateStatus("●  SAVED WITH THIS APP");
+            if (!suppressGoogleDriveAutoPush) ScheduleGoogleDriveAutoPush();
             return true;
         }
         catch (Exception ex)
@@ -1048,6 +1077,7 @@ public sealed partial class MainForm : Form
 
     private void UpdateStatus(string prefix = "●  INVENTORY SAVED WITH THIS APP")
     {
+        status.ForeColor = muted;
         var parts = new List<string> { prefix };
         var lowStock = data.Spools.Count(IsLowStock) + data.ResinBottles.Count(IsLowStock) + data.Nozzles.Count(IsLowStock);
         if (lowStock > 0) parts.Add("LOW STOCK: " + lowStock);
@@ -1080,7 +1110,8 @@ public sealed partial class MainForm : Form
         if (keyData == (Keys.Control | Keys.D4)) { mainTabs.SelectedTab = overviewPage; return true; }
         if (keyData == (Keys.Control | Keys.D5)) { mainTabs.SelectedTab = shoppingPage; return true; }
         if (keyData == (Keys.Control | Keys.D6)) { mainTabs.SelectedTab = historyPage; return true; }
-        if (keyData == (Keys.Control | Keys.D7)) { mainTabs.SelectedTab = aboutPage; return true; }
+        if (keyData == (Keys.Control | Keys.D7)) { mainTabs.SelectedTab = backupSyncPage; return true; }
+        if (keyData == (Keys.Control | Keys.D8)) { mainTabs.SelectedTab = aboutPage; return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
 }

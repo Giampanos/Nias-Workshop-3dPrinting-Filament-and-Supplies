@@ -38,8 +38,17 @@ internal static class EmbeddedStore
     {
         public InventoryData Data { get; set; } = new();
         public long Generation { get; set; }
+        public DateTime? SavedAtUtc { get; set; }
         public bool HasInventoryStreams { get; set; }
         public bool HasStreamData { get; set; }
+    }
+
+    internal sealed class BackupDocument
+    {
+        public string Format { get; set; } = "";
+        public int Version { get; set; }
+        public string ExportedAtUtc { get; set; } = "";
+        public InventoryData Data { get; set; } = new();
     }
 
     internal sealed class SaveResult
@@ -61,6 +70,7 @@ internal static class EmbeddedStore
         {
             Data = data,
             Generation = newest?.Generation ?? 0,
+            SavedAtUtc = ParseSavedAtUtc(newest?.SavedAtUtc),
             HasInventoryStreams = newest is not null,
             HasStreamData = a is not null || b is not null || StreamExists(StreamA) || StreamExists(StreamB)
         };
@@ -147,6 +157,55 @@ internal static class EmbeddedStore
             throw new InvalidDataException("The selected file is not a Nias Workshop inventory backup.");
 
         return Clone(file.Data);
+    }
+
+    // Shared NiasWorkshopInventoryBackup document serialization for Google Drive sync.
+    // The manual ExportBackupFile path above is unchanged.
+    internal static string SerializeBackupJson(InventoryData data, DateTimeOffset exportedAtUtc)
+    {
+        var file = new BackupFile
+        {
+            Format = BackupFileFormat,
+            Version = BackupFileVersion,
+            ExportedAtUtc = GoogleDriveSyncTime.FormatUtc(exportedAtUtc),
+            Data = Clone(data)
+        };
+        return Serializer.Serialize(file);
+    }
+
+    internal static BackupDocument ParseBackupJson(string json)
+    {
+        BackupFile? file;
+        try
+        {
+            file = Serializer.Deserialize<BackupFile>(json);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidDataException("The sync file is not a readable Nias Workshop backup JSON file.", ex);
+        }
+
+        if (file is null ||
+            !string.Equals(file.Format, BackupFileFormat, StringComparison.Ordinal) ||
+            file.Version != BackupFileVersion ||
+            file.Data is null)
+            throw new InvalidDataException("The sync file is not a Nias Workshop inventory backup.");
+
+        return new BackupDocument
+        {
+            Format = file.Format,
+            Version = file.Version,
+            ExportedAtUtc = file.ExportedAtUtc ?? "",
+            Data = Clone(file.Data)
+        };
+    }
+
+    private static DateTime? ParseSavedAtUtc(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        return DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+            ? parsed.ToUniversalTime()
+            : null;
     }
 
     private static void NormalizeInventory(InventoryData data)

@@ -66,6 +66,22 @@ public sealed class LowStockSettings
         nozzle.Quantity > 0 && nozzle.Quantity <= NozzleQuantityThreshold;
 }
 
+public sealed class GoogleDriveSyncSettings
+{
+    public bool Enabled { get; set; }
+    public bool AutoSync { get; set; } = true;
+    public string SyncFilePath { get; set; } = "";
+    public DateTimeOffset? LastSyncedUtc { get; set; }
+
+    public GoogleDriveSyncSettings Clone() => new()
+    {
+        Enabled = Enabled,
+        AutoSync = AutoSync,
+        SyncFilePath = SyncFilePath,
+        LastSyncedUtc = LastSyncedUtc
+    };
+}
+
 internal static class SettingsStore
 {
     public static LowStockSettings LoadLowStock()
@@ -130,6 +146,63 @@ internal static class SettingsStore
         {
             using var key = Registry.CurrentUser.CreateSubKey(AppRegistry.KeyPath);
             key?.SetValue("CheckForUpdates", enabled ? 1 : 0, RegistryValueKind.DWord);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.IO.IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)
+        {
+        }
+    }
+
+    public static GoogleDriveSyncSettings LoadGoogleDriveSync()
+    {
+        var settings = new GoogleDriveSyncSettings();
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppRegistry.KeyPath, writable: false);
+            if (key is not null)
+            {
+                settings.Enabled = ReadInt(key.GetValue("GoogleDriveSyncEnabled"), 0) != 0;
+                settings.AutoSync = ReadInt(key.GetValue("GoogleDriveAutoSync"), 1) != 0;
+                settings.SyncFilePath = (key.GetValue("GoogleDriveSyncFilePath") as string ?? "").Trim();
+                if (GoogleDriveSyncTime.TryParseUtc(key.GetValue("GoogleDriveLastSyncedUtc") as string, out var lastSynced))
+                    settings.LastSyncedUtc = lastSynced;
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.IO.IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)
+        {
+        }
+        if (settings.SyncFilePath.Length == 0) settings.SyncFilePath = "";
+        return settings;
+    }
+
+    public static void SaveGoogleDriveSync(GoogleDriveSyncSettings settings)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(AppRegistry.KeyPath);
+            if (key is null) return;
+            key.SetValue("GoogleDriveSyncEnabled", settings.Enabled ? 1 : 0, RegistryValueKind.DWord);
+            key.SetValue("GoogleDriveAutoSync", settings.AutoSync ? 1 : 0, RegistryValueKind.DWord);
+            key.SetValue("GoogleDriveSyncFilePath", settings.SyncFilePath ?? "", RegistryValueKind.String);
+            if (settings.LastSyncedUtc.HasValue)
+                key.SetValue("GoogleDriveLastSyncedUtc", GoogleDriveSyncTime.FormatUtc(settings.LastSyncedUtc.Value), RegistryValueKind.String);
+            else
+                key.DeleteValue("GoogleDriveLastSyncedUtc", throwOnMissingValue: false);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.IO.IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)
+        {
+        }
+    }
+
+    public static void ClearGoogleDriveSync()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppRegistry.KeyPath, writable: true);
+            if (key is null) return;
+            key.DeleteValue("GoogleDriveSyncEnabled", throwOnMissingValue: false);
+            key.DeleteValue("GoogleDriveAutoSync", throwOnMissingValue: false);
+            key.DeleteValue("GoogleDriveSyncFilePath", throwOnMissingValue: false);
+            key.DeleteValue("GoogleDriveLastSyncedUtc", throwOnMissingValue: false);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.IO.IOException || ex is System.Security.SecurityException || ex is PlatformNotSupportedException)
         {

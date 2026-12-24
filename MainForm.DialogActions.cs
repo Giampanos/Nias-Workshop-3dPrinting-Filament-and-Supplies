@@ -56,8 +56,8 @@ public sealed partial class MainForm
             RefreshViews();
             UpdateStatus("●  BACKUP EXPORTED TO " + dialog.FileName);
             MessageBox.Show(this, "Backup exported to:\n\n" + dialog.FileName +
-                "\n\nKeep this file safe. You can restore it later with Import backups on the Overview tab.",
-                "Export backup", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "\n\nKeep this file safe. You can restore it later with Import Backup on the Backups & File Sync tab.",
+                "Export Backup", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {

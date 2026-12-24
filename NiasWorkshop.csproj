@@ -43,6 +43,8 @@
     <Compile Include="EmbeddedStore.cs" />
     <Compile Include="EntryForm.cs" />
     <Compile Include="ExportService.cs" />
+    <Compile Include="GoogleDriveSync.cs" />
+    <Compile Include="GoogleDriveSyncForm.cs" />
     <Compile Include="HistoryOperations.cs" />
     <Compile Include="ImportService.cs" />
     <Compile Include="InsightsService.cs" />
@@ -51,6 +53,7 @@
     <Compile Include="MainForm.About.cs" />
     <Compile Include="MainForm.cs" />
     <Compile Include="MainForm.DialogActions.cs" />
+    <Compile Include="MainForm.GoogleDriveSync.cs" />
     <Compile Include="MainForm.InventoryActions.cs" />
     <Compile Include="MainForm.Update.cs" />
     <Compile Include="MainForm.View.cs" />

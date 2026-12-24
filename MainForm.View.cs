@@ -34,6 +34,7 @@ public sealed partial class MainForm
         dirtyPages.Add(overviewPage);
         dirtyPages.Add(shoppingPage);
         dirtyPages.Add(historyPage);
+        dirtyPages.Add(backupSyncPage);
         RefreshVisiblePage();
     }
 
@@ -49,6 +50,7 @@ public sealed partial class MainForm
             else if (page == overviewPage) PopulateOverviewList();
             else if (page == shoppingPage) PopulateShoppingCards();
             else if (page == historyPage) PopulateHistoryCards();
+            else if (page == backupSyncPage) PopulateBackupSyncCards();
         }
         UpdateStatus();
         RestoreControlFocus(focusName);
@@ -273,6 +275,36 @@ public sealed partial class MainForm
         foreach (var entry in recent)
             rows.Add(MakeHistoryRow(HistoryEventLabel(entry.EventType), entry.Summary, HistoryDetails(entry)));
         ReplaceListRows(historyCards, rows);
+    }
+
+    private void PopulateBackupSyncCards()
+    {
+        var rows = new List<Control> { SectionHeading("BACKUPS") };
+        var lastBackup = lastBackupExportUtc.HasValue
+            ? "Last manual backup export: " + lastBackupExportUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+            : "No manual backup export recorded yet";
+        rows.Add(MakeHistoryRow("MANUAL", lastBackup,
+            "Export Backup writes a portable .json file. Import Backup validates and restores a backup file you exported earlier."));
+        rows.Add(MakeHistoryRow("AUTOMATIC",
+            "10 rotating backups inside this EXE",
+            "A backup snapshot is saved before every inventory change. Open Backups to preview, restore, or recover one."));
+
+        rows.Add(SectionHeading("GOOGLE DRIVE SYNC (ANDROID + WINDOWS)"));
+        var syncTitle = !googleDriveSync.Enabled
+            ? "Not connected"
+            : string.IsNullOrWhiteSpace(googleDriveSync.SyncFilePath)
+                ? "Enabled, waiting for a sync file"
+                : "Connected to " + googleDriveSync.SyncFilePath;
+        var autoSyncText = googleDriveSync.AutoSync ? "Auto-sync on" : "Auto-sync off";
+        var syncDetails = "Open Google Drive Sync to auto-detect or choose a file, pull, push, and toggle auto-sync.";
+        if (googleDriveSync.Enabled && googleDriveSync.LastSyncedUtc.HasValue)
+            syncDetails = "Last synced " + googleDriveSync.LastSyncedUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") +
+                          "  \u00B7  " + autoSyncText + "  \u00B7  " + syncDetails;
+        rows.Add(MakeHistoryRow("SYNC", syncTitle, syncDetails));
+        if (!string.IsNullOrWhiteSpace(googleDriveSyncMessage))
+            rows.Add(MakeHistoryRow(googleDriveSyncMessageIsError ? "ERROR" : "STATUS", googleDriveSyncMessage,
+                "Uses the local JSON file kept by Google Drive for Desktop; no Google sign-in, OAuth or API key is needed here."));
+        ReplaceListRows(backupSyncCards, rows);
     }
 
     private static string HistoryEventLabel(string? eventType) => (eventType ?? "").Trim().ToUpperInvariant() switch
@@ -566,7 +598,7 @@ public sealed partial class MainForm
         {
             var export = new Button
             {
-                Text = "Export backup",
+                Text = "Export Backup",
                 Size = new Size(P(140), P(32)),
                 Location = new Point(row.Width - P(158), P(18)),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
