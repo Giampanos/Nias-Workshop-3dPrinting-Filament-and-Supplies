@@ -197,62 +197,22 @@ internal static class GoogleDriveSyncFile
         });
     }
 
-    public static void WriteAtomic(string path, string json)
+    public static void WriteInPlace(string path, string json)
     {
         var fullPath = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
-        var tempPath = fullPath + ".tmp";
-        try
+        // Overwrite the existing file in place so Google Drive keeps the same
+        // file ID; replacing it would hide the file from the Android app's
+        // drive.file scope.
+        WithRetry(() =>
         {
-            try
-            {
-                WithRetry(() =>
-                {
-                    var bytes = Encoding.UTF8.GetBytes(json);
-                    using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                    {
-                        stream.Write(bytes, 0, bytes.Length);
-                        stream.Flush(flushToDisk: true);
-                    }
-
-                    if (File.Exists(fullPath))
-                    {
-                        try
-                        {
-                            File.Replace(tempPath, fullPath, null);
-                        }
-                        catch (Exception ex) when (ex is PlatformNotSupportedException || ex is NotSupportedException)
-                        {
-                            // File.Replace needs a filesystem with replace support; keep a safe fallback.
-                            File.Copy(tempPath, fullPath, overwrite: true);
-                            File.Delete(tempPath);
-                        }
-                    }
-                    else
-                    {
-                        File.Move(tempPath, fullPath);
-                    }
-                });
-            }
-            catch (Exception ex) when ((ex is IOException || ex is UnauthorizedAccessException) && File.Exists(tempPath))
-            {
-                // Virtual Drive folders (and non-NTFS volumes) can reject ReplaceFile with a
-                // generic IOException; retries above already covered transient sharing locks.
-                File.Copy(tempPath, fullPath, overwrite: true);
-                File.Delete(tempPath);
-            }
-        }
-        finally
-        {
-            try
-            {
-                if (File.Exists(tempPath)) File.Delete(tempPath);
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-            }
-        }
+            using var stream = new FileStream(fullPath, FileMode.Create, FileAccess.Write, FileShare.Read);
+            using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            writer.Write(json);
+            writer.Flush();
+            stream.Flush(flushToDisk: true);
+        });
     }
 
     public static SyncFileContent ReadSyncFile(string path) =>
@@ -510,7 +470,7 @@ internal sealed class GoogleDriveSyncService : IDisposable
     {
         var exportedAt = DateTimeOffset.UtcNow;
         var json = EmbeddedStore.SerializeBackupJson(data, exportedAt);
-        await Task.Run(() => GoogleDriveSyncFile.WriteAtomic(fullPath, json)).ConfigureAwait(true);
+        await Task.Run(() => GoogleDriveSyncFile.WriteInPlace(fullPath, json)).ConfigureAwait(true);
         RecordSelfWrite(json);
         return GoogleDriveSyncResult.Pushed(fullPath, exportedAt,
             "Pushed local inventory to Google Drive.");
