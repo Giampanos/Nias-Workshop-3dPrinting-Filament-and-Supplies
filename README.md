@@ -1,6 +1,7 @@
 # Nias Workshop – 3D Printing Filament & Supplies
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest/download/Nias.Workshop.3dPrinting.Filament.and.Supplies.exe)
+[![Android APK](https://img.shields.io/badge/Android-APK-3ddc84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android)
 [![Latest release](https://img.shields.io/badge/release-v1.6.1-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
@@ -418,10 +419,12 @@ saved.
   the normal inventory save/backup path and undo history, and are suppressed
   from triggering an immediate push. Optional extra fields such as `ColorHex`
   on Android spools are ignored safely.
-- Writes are atomic: the app writes `NiasWorkshop-sync.json.tmp` beside the
-  target, replaces the sync file, and retries transient `IOException` locks up
-  to 3 times with a 300 ms delay. Malformed JSON shows a non-blocking status
-  error and leaves local inventory untouched.
+- Writes overwrite `NiasWorkshop-sync.json` in place with `FileMode.Create`
+  and `FileShare.Read` so Google Drive keeps the same file ID and the Android
+  app's `drive.file` scope can keep reading it. The app retries transient
+  `IOException` locks up to 3 times with a 300 ms delay and ignores its own
+  recent writes with a hash/timestamp guard. Malformed JSON shows a
+  non-blocking status error and leaves local inventory untouched.
 - The dialog also has **Pull from Drive**, **Push to Drive** and **Disconnect**;
   disconnecting clears this PC's sync settings and leaves the JSON file in
   Google Drive untouched. Manual **Export Backup** / **Import Backup** are
